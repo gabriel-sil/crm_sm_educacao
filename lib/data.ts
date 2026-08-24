@@ -1,50 +1,116 @@
 export type Stage = "proposta" | "negociacao" | "contrato" | "ganho" | "perdido" | "aguardando_assinatura" | "contrato_assinado" | "declinado_perdido";
+export type OpportunityFunnel = "prospeccao" | "base";
+
+export type OpportunityCoreSegment = "Educação Infantil" | "Fundamental Anos Iniciais" | "Fundamental Anos Finais" | "Ensino Médio";
+export type OpportunityCoreRow = {
+  id: string;
+  segment: OpportunityCoreSegment;
+  grade: string;
+  students: number;
+  coreProductId: string;
+  disciplines: number;
+  discounts: number[];
+};
+export type OpportunityCoreMatrix = {
+  rows: OpportunityCoreRow[];
+  updatedAt: string;
+  source: "migration" | "products" | "simulator";
+};
 
 export type Opportunity = {
   id: string; company: string; value: number; owner: { name: string; initials: string };
   contact: { name: string; role: string }; createdAt: string; nextMeeting: string; stage: Stage;
   segment: string; website: string; description: string;
   accountId: string;
-  networkId: string; maintainerId: string; territoryId: string; consultantId: string;
+  networkId: string; territoryId: string; consultantId: string;
   number: string; type: "Renovação" | "Expansão" | "Cross Sell" | "Nova Venda";
-  schoolName: string; network: string; congregation: string; maintainer: string; territory: string; vertical: string;
+  schoolName: string; network: string; congregation: string; territory: string; vertical: string;
   probability: number; accountScore: number; studentRange: string; totalStudents: number; accountStatus: AccountStatus;
   city: string; state: string; updatedAt: string; expectedCloseAt: string; closedAt: string;
   pains: string; needs: string; objective: string; currentCompetitor: string;
+  commercialDealType?: "Nova escola" | "Renovação" | "Expansão de contrato" | "Recuperação de cliente" | "Migração de solução" | "Venda complementar" | "Campanha específica anual";
+  contractYears?: number; exitWindow?: string;
   commercialStrategy: string; executiveSummary: string; observations: string; products: OpportunityProduct[];
+  coreMatrix?: OpportunityCoreMatrix;
+  funnel: OpportunityFunnel;
 };
 
 export type Account = {
   id: string; razaoSocial: string; nomeFantasia: string; cnpj: string; segment: string;
   size: string; website: string; address: string; owner: { name: string; initials: string };
-  contact: { name: string; role: string; email: string }; createdAt: string; updatedAt: string;
+  contact: {
+    id?: string; name: string; role: string; relationshipRole?: string; phone?: string;
+    email: string; isPrimary?: boolean; validFrom?: string; validTo?: string | null;
+  }; createdAt: string; updatedAt: string;
   schoolId: string; schoolName: string; sic: string; mecCode: string; accountStatus: AccountStatus;
-  network: string; congregation: string; maintainer: string; networkType: string; networkId: string;
-  maintainerId: string; territoryId: string; consultantId: string;
-  state: string; city: string; zipCode: string; street: string; streetNumber: string;
-  complement: string; neighborhood: string; municipalityCode: string; microregion: string; mesoregion: string;
+  network: string; congregation: string; networkType: string; networkId: string;
+  territoryId: string; consultantId: string;
+  addressId?: string; state: string; city: string; zipCode: string; street: string; streetNumber: string;
+  neighborhood: string; enrollmentYear: number;
   totalStudents: number; earlyChildhoodStudents: number; elementaryOneStudents: number;
   elementaryTwoStudents: number; highSchoolStudents: number; classification: "Premium" | "Intermediário" | "Popular";
   studentRange: string; commercialScore: number; totalScore: number; salesTerritory: string; commercialVertical: string;
-  commercialMo: string; consultant: { name: string; initials: string }; manager: string; previousTerritory: string; potential: string;
-  confession?: string; isNetwork?: "Sim" | "Não"; nec?: "Sim" | "Não"; matrix?: "A" | "B" | "C" | "D" | "E";
-  smAdoption?: number; smShare?: number; adoptions2026?: string;
+  consultant: { name: string; initials: string }; manager: string; potential: string;
+  province?: string; confession?: "Católica" | "Laica"; isNetwork?: "Sim" | "Não"; nec: "Sim" | "Não"; matrix?: "A" | "B" | "C" | "D" | "E";
+  smAdoption?: string[]; smShare?: number; adoptions2026?: string;
   strategy?: "Antecipar Renovar" | "Conquistar" | "Expandir e Fidelizar" | "Renovar de Imediato"; mappedOpportunity?: "Sim" | "Não";
-  ftdOpening?: "FTD em Literatura" | "FTD em Didáticos" | "FTD em Sistema de Ensino" | "FTD em Sistema de Ensino, UDP" | "FTD em UDP" | "FTD em Didáticos, Literatura" | "FTD em Ensino Religioso" | "FTD em Didáticos, Ensino Religioso" | "FTD em Ensino Religioso, Literatura";
+  ftdOpening?: "Sim" | "Não";
   aiActionPlan?: string; healthScore?: number; relationshipTemperature?: "Bloqueador" | "Frio - Transacional" | "Morno - Parceiro" | "Não mapeado" | "Quente - Embaixador";
-  riskSignal?: "Nenhum — escola estável" | "Concorrente em conversa avançada" | "Troca recente de direção/mantenedor" | "Restrição financeira da escola" | "Mudança de coordenação pedagógica" | "Reclamação ativa de material ou atendimento" | "Queda de alunos no último ano";
-  growthPotential?: "Nenhum identificado" | "Baixo — fricção alta" | "Médio — âncora claro" | "Alto — multiproduto evidente";
+  riskSignal?: "Nenhum — escola estável" | "Concorrente em conversa avançada" | "Troca recente de direção ou grupo controlador" | "Restrição financeira da escola" | "Mudança de coordenação pedagógica" | "Reclamação ativa de material ou atendimento" | "Queda de alunos no último ano";
+  growthPotential?: "Nenhum identificado" | "Baixo — fricção alta" | "Médio — âncora claro" | "Alto — multiproduto evidente"; isKeyAccount?: "Sim" | "Não";
   portfolioType?: "Prospecção" | "Base"; currentNetRevenue?: number; smDirectActivation?: number; ecosExperience?: "Sim" | "Não"; bettStand?: "Sim" | "Não"; bettSponsored?: "Sim" | "Não";
+  pendingValidation?: boolean;
+  /** Indicador técnico para registros removidos logicamente do cadastro operacional. */
+  archivedAt?: string | null;
+  /** Resumos retornados pelo cadastro mestre; não dependem da carteira do usuário. */
+  opportunityCount?: number;
+  pipelineValue?: number;
 };
 
 export type AccountStatus = "Cliente Ativo" | "Cliente Inativo" | "Incluído" | "Aguardando Exclusão" | "Aguardando Inativação";
 
-export type Network = { id: string; name: string; type: string; congregation: string; description: string; observations: string; status: "Ativo" | "Inativo" };
-export type Maintainer = { id: string; name: string; cnpj: string; networkId: string; phone: string; email: string; observations: string; status: "Ativo" | "Inativo" };
-export type Territory = { id: string; code: string; name: string; vertical: string; regional: string; manager: string; status: "Ativo" | "Inativo" };
-export type Consultant = { id: string; name: string; email: string; phone: string; role: string; manager: string; director: string; regional: string; territoryId: string; vertical: string; status: "Ativo" | "Inativo" | "Afastado" };
-export type Product = { id: string; name: string; category: "Conteúdo" | "Plataforma" | "Avaliação" | "Soluções Digitais" | "Consultoria" | "Serviços"; subcategory: string; line: string; description: string; status: "Ativo" | "Inativo" };
-export type OpportunityProduct = { productId: string; quantity: number; value: number; discount: number };
+export type Network = {
+  id: string; code: string; name: string; type: string; congregation: string; description: string; observations: string;
+  municipalityCode: string; complement: string; microregion: string; mesoregion: string;
+  status: "Ativo" | "Inativo"; archivedAt?: string | null;
+  createdAt?: string | null; createdBy?: { id: string | null; name: string | null } | null;
+  updatedAt?: string | null; updatedBy?: { id: string | null; name: string | null } | null;
+  recordVersion?: number | null;
+};
+export type CommercialRegion = {
+  id: string; name: string; code?: string; status?: "Ativo" | "Inativo";
+  createdAt?: string | null; createdBy?: { id: string | null; name: string | null } | null;
+  updatedAt?: string | null; updatedBy?: { id: string | null; name: string | null } | null; recordVersion?: number | null;
+};
+export type BusinessVertical = { id: string; name: string; createdAt?: string | null; updatedAt?: string | null };
+export type Territory = {
+  id: string; code: string; name: string;
+  regionId: string; regional: string; verticalId: string; vertical: string;
+  createdAt?: string | null; createdBy?: { id: string | null; name: string | null } | null;
+  updatedAt?: string | null; updatedBy?: { id: string | null; name: string | null } | null;
+  recordVersion?: number | null;
+};
+export type AccessRole = { code: string; name: string; rank: number; description?: string; createdAt?: string | null };
+export type UserProfileStatus = "Ativo" | "Inativo" | "Afastado";
+export type UserProfileSummary = {
+  id: string; name: string; email: string; phone: string; active: boolean; status: UserProfileStatus;
+  avatarUrl: string; accessRoleCode: string; accessRoleName: string; employeeCode: string; jobTitle: string;
+  managerId: string; managerName: string; directorId: string; directorName: string;
+  territoryId: string; territoryCode: string; territoryName: string; regional: string; vertical: string;
+  archivedAt?: string | null; createdAt?: string | null; createdBy?: { id: string | null; name: string | null } | null;
+  updatedAt?: string | null; updatedBy?: { id: string | null; name: string | null } | null; recordVersion?: number | null;
+  emailConfirmedAt?: string | null; lastSignInAt?: string | null; blockedUntil?: string | null;
+  authCreatedAt?: string | null; authUpdatedAt?: string | null; legacyConsultantId?: string;
+};
+export type Consultant = {
+  id: string; profileId: string; legacyConsultantId?: string; employeeCode: string; accessRoleCode: string;
+  name: string; email: string; phone: string; role: string;
+  managerId: string; manager: string; directorId: string; director: string;
+  regional: string; territoryId: string; vertical: string;
+  status: "Ativo" | "Inativo" | "Afastado";
+};
+export type Product = { id: string; name: string; category: string; subcategory: string; line: string; description: string; status: "Ativo" | "Inativo" };
+export type OpportunityProduct = { productId: string; segment: string; quantity: number; value: number; discount: number };
 export type Contract = { id: string; accountId: string; title: string; status: "Ativo" | "Encerrado" | "Em renovação"; startedAt: string; endedAt?: string };
 export type HistoryEntry = { id: string; entityType: "Escola" | "Oportunidade" | "Contrato"; entityId: string; changedAt: string; user: string; field: string; oldValue: string; newValue: string };
 
@@ -103,63 +169,87 @@ const rawOpportunities: RawOpportunity[] = [
   { id: "zeta-tech-analytics", company: "Zeta Tech", value: 35000, owner: owners.RL, contact: { name: "Ricardo Souza", role: "Gerente de TI" }, createdAt: dt("2026-06-06"), nextMeeting: dt("2026-07-10"), stage: "contrato", segment: "Tecnologia", website: "zetatech.com.br", description: "Módulo de analytics e governança de dados.", accountId: "zeta-tech" },
 ];
 
-type SchoolProfile = Required<Pick<Account, "schoolName" | "razaoSocial" | "nomeFantasia" | "cnpj" | "segment" | "network" | "congregation" | "maintainer" | "networkType" | "networkId" | "state" | "city" | "totalStudents" | "classification" | "studentRange" | "commercialScore" | "salesTerritory" | "commercialVertical" | "accountStatus">>;
+type SchoolProfile = Required<Pick<Account, "schoolName" | "razaoSocial" | "nomeFantasia" | "cnpj" | "segment" | "network" | "congregation" | "networkType" | "networkId" | "state" | "city" | "totalStudents" | "classification" | "studentRange" | "commercialScore" | "salesTerritory" | "commercialVertical" | "accountStatus">>;
 const schoolProfiles: Record<string, SchoolProfile> = {
-  "construtora-atlas": { schoolName: "Colégio La Salle Paulista", razaoSocial: "Sociedade Educacional La Salle Ltda.", nomeFantasia: "Colégio La Salle Paulista", cnpj: "12.345.678/0001-90", segment: "Educação Básica", network: "Rede La Salle", congregation: "Irmãos Lassalistas", maintainer: "Mantenedora La Salle SP", networkType: "Confessional", networkId: "RLS-001", state: "SP", city: "São Paulo", totalStudents: 1840, classification: "Premium", studentRange: "Faixa 4", commercialScore: 85, salesTerritory: "CSP1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
-  "grupo-orion": { schoolName: "Colégio Marista Arquidiocesano", razaoSocial: "União Sul Brasileira de Educação e Ensino", nomeFantasia: "Marista Arquidiocesano", cnpj: "23.456.789/0001-21", segment: "Educação Básica", network: "Maristas", congregation: "Irmãos Maristas", maintainer: "UBEE", networkType: "Confessional", networkId: "MAR-014", state: "SP", city: "São Paulo", totalStudents: 3260, classification: "Premium", studentRange: "Faixa 5", commercialScore: 91, salesTerritory: "CSP2", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
-  "zeta-tech": { schoolName: "Colégio Santa Maria", razaoSocial: "Instituto das Irmãs de Santa Maria", nomeFantasia: "Colégio Santa Maria", cnpj: "34.567.890/0001-32", segment: "Educação Básica", network: "Rede Santa Maria", congregation: "Irmãs de Santa Maria", maintainer: "Mantenedora Santa Maria", networkType: "Confessional", networkId: "RSM-022", state: "SP", city: "São Paulo", totalStudents: 1450, classification: "Premium", studentRange: "Faixa 4", commercialScore: 78, salesTerritory: "CSP1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
-  "alpha-empreendimentos": { schoolName: "Colégio Salesiano Dom Bosco", razaoSocial: "Inspetoria Salesiana de São Paulo", nomeFantasia: "Salesiano Dom Bosco", cnpj: "45.678.901/0001-43", segment: "Educação Básica", network: "Salesianos", congregation: "Salesianos de Dom Bosco", maintainer: "Inspetoria Salesiana", networkType: "Confessional", networkId: "SAL-008", state: "MG", city: "Belo Horizonte", totalStudents: 2120, classification: "Premium", studentRange: "Faixa 5", commercialScore: 88, salesTerritory: "CMG1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
-  "buildcorp": { schoolName: "Colégio Nossa Senhora das Dores", razaoSocial: "Associação Educacional Nossa Senhora das Dores", nomeFantasia: "Colégio das Dores", cnpj: "56.789.012/0001-54", segment: "Educação Básica", network: "Rede Santa Maria", congregation: "Irmãs de Santa Maria", maintainer: "Mantenedora das Dores", networkType: "Confessional", networkId: "RSM-031", state: "MG", city: "Belo Horizonte", totalStudents: 980, classification: "Intermediário", studentRange: "Faixa 3", commercialScore: 72, salesTerritory: "CMG1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
-  "obras-cia": { schoolName: "Colégio São José", razaoSocial: "Associação Educacional São José", nomeFantasia: "Colégio São José", cnpj: "67.890.123/0001-65", segment: "Educação Básica", network: "Rede São José", congregation: "Irmãs de São José", maintainer: "Mantenedora São José", networkType: "Confessional", networkId: "RSJ-006", state: "RJ", city: "Rio de Janeiro", totalStudents: 720, classification: "Intermediário", studentRange: "Faixa 2", commercialScore: 67, salesTerritory: "CRJ1", commercialVertical: "Educação Básica", accountStatus: "Incluído" },
-  "inova-construtora": { schoolName: "Escola Crescer", razaoSocial: "Escola Crescer Educação Infantil Ltda.", nomeFantasia: "Escola Crescer", cnpj: "78.901.234/0001-76", segment: "Educação Infantil", network: "Independente", congregation: "Não se aplica", maintainer: "Escola Crescer Ltda.", networkType: "Independente", networkId: "IND-045", state: "SP", city: "Campinas", totalStudents: 410, classification: "Popular", studentRange: "Faixa 1", commercialScore: 58, salesTerritory: "CSP2", commercialVertical: "Educação Infantil", accountStatus: "Incluído" },
-  "grupo-prime": { schoolName: "Colégio Horizonte", razaoSocial: "Horizonte Educação S.A.", nomeFantasia: "Colégio Horizonte", cnpj: "89.012.345/0001-87", segment: "Educação Básica", network: "Rede Horizonte", congregation: "Não se aplica", maintainer: "Horizonte Educação S.A.", networkType: "Privada", networkId: "HOR-011", state: "SP", city: "Santos", totalStudents: 1120, classification: "Intermediário", studentRange: "Faixa 3", commercialScore: 74, salesTerritory: "CSP1", commercialVertical: "Educação Básica", accountStatus: "Incluído" },
-  "grupo-sigma": { schoolName: "Colégio Padre Anchieta", razaoSocial: "Fundação Educacional Anchieta", nomeFantasia: "Colégio Padre Anchieta", cnpj: "90.123.456/0001-98", segment: "Educação Básica", network: "Jesuítas", congregation: "Companhia de Jesus", maintainer: "Fundação Anchieta", networkType: "Confessional", networkId: "JES-003", state: "SP", city: "São Paulo", totalStudents: 1560, classification: "Premium", studentRange: "Faixa 4", commercialScore: 82, salesTerritory: "CSP2", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
-  "projeto-forte": { schoolName: "Colégio Monte Sinai", razaoSocial: "Monte Sinai Educação Ltda.", nomeFantasia: "Colégio Monte Sinai", cnpj: "01.234.567/0001-09", segment: "Educação Básica", network: "Independente", congregation: "Não se aplica", maintainer: "Monte Sinai Educação Ltda.", networkType: "Independente", networkId: "IND-062", state: "PR", city: "Curitiba", totalStudents: 650, classification: "Intermediário", studentRange: "Faixa 2", commercialScore: 43, salesTerritory: "CRJ1", commercialVertical: "Educação Básica", accountStatus: "Aguardando Inativação" },
+  "construtora-atlas": { schoolName: "Colégio La Salle Paulista", razaoSocial: "Sociedade Educacional La Salle Ltda.", nomeFantasia: "Colégio La Salle Paulista", cnpj: "12.345.678/0001-90", segment: "Educação Básica", network: "Rede La Salle", congregation: "Irmãos Lassalistas", networkType: "Confessional", networkId: "RLS-001", state: "SP", city: "São Paulo", totalStudents: 1840, classification: "Premium", studentRange: "Faixa 4", commercialScore: 85, salesTerritory: "CSP1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
+  "grupo-orion": { schoolName: "Colégio Marista Arquidiocesano", razaoSocial: "União Sul Brasileira de Educação e Ensino", nomeFantasia: "Marista Arquidiocesano", cnpj: "23.456.789/0001-21", segment: "Educação Básica", network: "Maristas", congregation: "Irmãos Maristas", networkType: "Confessional", networkId: "MAR-014", state: "SP", city: "São Paulo", totalStudents: 3260, classification: "Premium", studentRange: "Faixa 5", commercialScore: 91, salesTerritory: "CSP2", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
+  "zeta-tech": { schoolName: "Colégio Santa Maria", razaoSocial: "Instituto das Irmãs de Santa Maria", nomeFantasia: "Colégio Santa Maria", cnpj: "34.567.890/0001-32", segment: "Educação Básica", network: "Rede Santa Maria", congregation: "Irmãs de Santa Maria", networkType: "Confessional", networkId: "RSM-022", state: "SP", city: "São Paulo", totalStudents: 1450, classification: "Premium", studentRange: "Faixa 4", commercialScore: 78, salesTerritory: "CSP1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
+  "alpha-empreendimentos": { schoolName: "Colégio Salesiano Dom Bosco", razaoSocial: "Inspetoria Salesiana de São Paulo", nomeFantasia: "Salesiano Dom Bosco", cnpj: "45.678.901/0001-43", segment: "Educação Básica", network: "Salesianos", congregation: "Salesianos de Dom Bosco", networkType: "Confessional", networkId: "SAL-008", state: "MG", city: "Belo Horizonte", totalStudents: 2120, classification: "Premium", studentRange: "Faixa 5", commercialScore: 88, salesTerritory: "CMG1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
+  "buildcorp": { schoolName: "Colégio Nossa Senhora das Dores", razaoSocial: "Associação Educacional Nossa Senhora das Dores", nomeFantasia: "Colégio das Dores", cnpj: "56.789.012/0001-54", segment: "Educação Básica", network: "Rede Santa Maria", congregation: "Irmãs de Santa Maria", networkType: "Confessional", networkId: "RSM-031", state: "MG", city: "Belo Horizonte", totalStudents: 980, classification: "Intermediário", studentRange: "Faixa 3", commercialScore: 72, salesTerritory: "CMG1", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
+  "obras-cia": { schoolName: "Colégio São José", razaoSocial: "Associação Educacional São José", nomeFantasia: "Colégio São José", cnpj: "67.890.123/0001-65", segment: "Educação Básica", network: "Rede São José", congregation: "Irmãs de São José", networkType: "Confessional", networkId: "RSJ-006", state: "RJ", city: "Rio de Janeiro", totalStudents: 720, classification: "Intermediário", studentRange: "Faixa 2", commercialScore: 67, salesTerritory: "CRJ1", commercialVertical: "Educação Básica", accountStatus: "Incluído" },
+  "inova-construtora": { schoolName: "Escola Crescer", razaoSocial: "Escola Crescer Educação Infantil Ltda.", nomeFantasia: "Escola Crescer", cnpj: "78.901.234/0001-76", segment: "Educação Infantil", network: "Independente", congregation: "Não se aplica", networkType: "Independente", networkId: "IND-045", state: "SP", city: "Campinas", totalStudents: 410, classification: "Popular", studentRange: "Faixa 1", commercialScore: 58, salesTerritory: "CSP2", commercialVertical: "Educação Infantil", accountStatus: "Incluído" },
+  "grupo-prime": { schoolName: "Colégio Horizonte", razaoSocial: "Horizonte Educação S.A.", nomeFantasia: "Colégio Horizonte", cnpj: "89.012.345/0001-87", segment: "Educação Básica", network: "Rede Horizonte", congregation: "Não se aplica", networkType: "Privada", networkId: "HOR-011", state: "SP", city: "Santos", totalStudents: 1120, classification: "Intermediário", studentRange: "Faixa 3", commercialScore: 74, salesTerritory: "CSP1", commercialVertical: "Educação Básica", accountStatus: "Incluído" },
+  "grupo-sigma": { schoolName: "Colégio Padre Anchieta", razaoSocial: "Fundação Educacional Anchieta", nomeFantasia: "Colégio Padre Anchieta", cnpj: "90.123.456/0001-98", segment: "Educação Básica", network: "Jesuítas", congregation: "Companhia de Jesus", networkType: "Confessional", networkId: "JES-003", state: "SP", city: "São Paulo", totalStudents: 1560, classification: "Premium", studentRange: "Faixa 4", commercialScore: 82, salesTerritory: "CSP2", commercialVertical: "Educação Básica", accountStatus: "Cliente Ativo" },
+  "projeto-forte": { schoolName: "Colégio Monte Sinai", razaoSocial: "Monte Sinai Educação Ltda.", nomeFantasia: "Colégio Monte Sinai", cnpj: "01.234.567/0001-09", segment: "Educação Básica", network: "Independente", congregation: "Não se aplica", networkType: "Independente", networkId: "IND-062", state: "PR", city: "Curitiba", totalStudents: 650, classification: "Intermediário", studentRange: "Faixa 2", commercialScore: 43, salesTerritory: "CRJ1", commercialVertical: "Educação Básica", accountStatus: "Aguardando Inativação" },
 };
 
 export const seedProducts: Product[] = [
-  { id: "plataforma-educacional", name: "Plataforma Educacional", category: "Plataforma", subcategory: "Gestão de aprendizagem", line: "Soluções Escolares", description: "Ambiente integrado para gestão e acompanhamento pedagógico.", status: "Ativo" },
-  { id: "conteudo-digital", name: "Conteúdo Digital", category: "Conteúdo", subcategory: "Material didático", line: "Aprendizagem", description: "Conteúdos curriculares digitais para a educação básica.", status: "Ativo" },
-  { id: "avaliacao-diagnostica", name: "Avaliação Diagnóstica", category: "Avaliação", subcategory: "Avaliação de aprendizagem", line: "Inteligência Pedagógica", description: "Avaliações e relatórios de evolução dos alunos.", status: "Ativo" },
-  { id: "consultoria-implantacao", name: "Consultoria de Implantação", category: "Consultoria", subcategory: "Transformação escolar", line: "Serviços Especializados", description: "Apoio estratégico para adoção e expansão da solução.", status: "Ativo" },
+  { id: "educamos", name: "Sistema Educamos", category: "Core", subcategory: "Sistema de ensino", line: "Sistemas", description: "Ecossistema de soluções para ensino, aprendizagem e gestão.", status: "Ativo" },
+  { id: "ecos", name: "Ecos", category: "Core", subcategory: "Sistema de ensino", line: "Sistemas", description: "Solução didática física e digital.", status: "Ativo" },
+  { id: "ecos-campus", name: "Ecos Campus", category: "Core", subcategory: "Sistema de ensino", line: "Sistemas", description: "Composição de sistema de ensino para organização pedagógica.", status: "Ativo" },
+  { id: "livros", name: "Livros didáticos", category: "Core", subcategory: "Didáticos", line: "Didáticos", description: "Materiais didáticos para continuidade pedagógica.", status: "Ativo" },
+  { id: "udp", name: "UDP", category: "Complementar", subcategory: "Bilíngue", line: "Complementares", description: "UDP Bilingual Program.", status: "Ativo" },
+  { id: "sentir-pensar", name: "Sentir e Pensar", category: "Complementar", subcategory: "Socioemocional", line: "Complementares", description: "Solução socioemocional.", status: "Ativo" },
+  { id: "valorizar-cuidar", name: "Valorizar e Cuidar", category: "Complementar", subcategory: "Educação financeira", line: "Complementares", description: "Educação financeira.", status: "Ativo" },
+  { id: "semear", name: "Semear Juntos", category: "Complementar", subcategory: "Religião", line: "Complementares", description: "Ensino religioso para anos iniciais.", status: "Ativo" },
+  { id: "caminhar", name: "Caminhar Juntos", category: "Complementar", subcategory: "Religião", line: "Complementares", description: "Ensino religioso para anos iniciais.", status: "Ativo" },
+  { id: "construir", name: "Construir Juntos", category: "Complementar", subcategory: "Religião", line: "Complementares", description: "Ensino religioso para anos finais.", status: "Ativo" },
+  { id: "educamos-ingles", name: "Educamos Inglês", category: "Complementar", subcategory: "Idiomas", line: "Complementares", description: "Complementar de inglês.", status: "Ativo" },
+  { id: "educamos-filosofia", name: "Educamos Filosofia", category: "Complementar", subcategory: "Filosofia", line: "Complementares", description: "Complementar de filosofia.", status: "Ativo" },
+  { id: "ecos-espanhol", name: "Ecos Espanhol", category: "Complementar", subcategory: "Idiomas", line: "Complementares", description: "Complementar de espanhol.", status: "Ativo" },
+  { id: "ecos-filosofia", name: "Ecos Filosofia", category: "Complementar", subcategory: "Filosofia", line: "Complementares", description: "Complementar de filosofia.", status: "Ativo" },
+  { id: "ecos-ingles", name: "Ecos Inglês", category: "Complementar", subcategory: "Idiomas", line: "Complementares", description: "Complementar de inglês.", status: "Ativo" },
+  { id: "literatura", name: "Literatura", category: "Complementar", subcategory: "Literatura", line: "Complementares", description: "Acervo literário para formação leitora.", status: "Ativo" },
 ];
 
 export const seedNetworks: Network[] = [
-  { id: "RLS-001", name: "Rede La Salle", type: "Confessional", congregation: "Irmãos Lassalistas", description: "Rede de educação básica confessional.", observations: "Carteira estratégica.", status: "Ativo" },
-  { id: "MAR-014", name: "Maristas", type: "Confessional", congregation: "Irmãos Maristas", description: "Rede educacional marista.", observations: "Expansão em andamento.", status: "Ativo" },
-  { id: "RSM-022", name: "Rede Santa Maria", type: "Confessional", congregation: "Irmãs de Santa Maria", description: "Rede de escolas confessionais.", observations: "Relacionamento consolidado.", status: "Ativo" },
-  { id: "SAL-008", name: "Salesianos", type: "Confessional", congregation: "Salesianos de Dom Bosco", description: "Rede salesiana de educação básica.", observations: "", status: "Ativo" },
-  { id: "RSJ-006", name: "Rede São José", type: "Confessional", congregation: "Irmãs de São José", description: "Rede confessional regional.", observations: "", status: "Ativo" },
-  { id: "IND-001", name: "Independente", type: "Independente", congregation: "Não se aplica", description: "Escolas sem vínculo de rede.", observations: "", status: "Ativo" },
-  { id: "HOR-011", name: "Rede Horizonte", type: "Privada", congregation: "Não se aplica", description: "Grupo privado de educação básica.", observations: "", status: "Ativo" },
-  { id: "JES-003", name: "Jesuítas", type: "Confessional", congregation: "Companhia de Jesus", description: "Rede jesuíta de educação.", observations: "", status: "Ativo" },
+  { id: "RLS-001", code: "RLS-001", name: "Rede La Salle", type: "Confessional", congregation: "Irmãos Lassalistas", description: "Rede de educação básica confessional.", observations: "Carteira estratégica.", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "MAR-014", code: "MAR-014", name: "Maristas", type: "Confessional", congregation: "Irmãos Maristas", description: "Rede educacional marista.", observations: "Expansão em andamento.", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "RSM-022", code: "RSM-022", name: "Rede Santa Maria", type: "Confessional", congregation: "Irmãs de Santa Maria", description: "Rede de escolas confessionais.", observations: "Relacionamento consolidado.", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "SAL-008", code: "SAL-008", name: "Salesianos", type: "Confessional", congregation: "Salesianos de Dom Bosco", description: "Rede salesiana de educação básica.", observations: "", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "RSJ-006", code: "RSJ-006", name: "Rede São José", type: "Confessional", congregation: "Irmãs de São José", description: "Rede confessional regional.", observations: "", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "IND-001", code: "IND-001", name: "Independente", type: "Independente", congregation: "Não se aplica", description: "Escolas sem vínculo de rede.", observations: "", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "HOR-011", code: "HOR-011", name: "Rede Horizonte", type: "Privada", congregation: "Não se aplica", description: "Grupo privado de educação básica.", observations: "", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
+  { id: "JES-003", code: "JES-003", name: "Jesuítas", type: "Confessional", congregation: "Companhia de Jesus", description: "Rede jesuíta de educação.", observations: "", municipalityCode: "", complement: "", microregion: "", mesoregion: "", status: "Ativo" },
 ];
 
-export const seedMaintainers: Maintainer[] = [
-  { id: "MNT-001", name: "Mantenedora La Salle SP", cnpj: "10.100.100/0001-10", networkId: "RLS-001", phone: "(11) 3000-1001", email: "relacionamento@lasalle.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-002", name: "UBEE", cnpj: "20.200.200/0001-20", networkId: "MAR-014", phone: "(11) 3000-1002", email: "relacionamento@maristas.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-003", name: "Mantenedora Santa Maria", cnpj: "30.300.300/0001-30", networkId: "RSM-022", phone: "(11) 3000-1003", email: "relacionamento@santamaria.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-004", name: "Inspetoria Salesiana", cnpj: "40.400.400/0001-40", networkId: "SAL-008", phone: "(31) 3000-1004", email: "contato@salesianos.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-005", name: "Mantenedora das Dores", cnpj: "50.500.500/0001-50", networkId: "RSM-022", phone: "(31) 3000-1005", email: "contato@dores.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-006", name: "Mantenedora São José", cnpj: "60.600.600/0001-60", networkId: "RSJ-006", phone: "(21) 3000-1006", email: "contato@saojose.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-007", name: "Escola Crescer Ltda.", cnpj: "70.700.700/0001-70", networkId: "IND-001", phone: "(19) 3000-1007", email: "contato@crescer.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-008", name: "Horizonte Educação S.A.", cnpj: "80.800.800/0001-80", networkId: "HOR-011", phone: "(13) 3000-1008", email: "contato@horizonte.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-009", name: "Fundação Anchieta", cnpj: "90.900.900/0001-90", networkId: "JES-003", phone: "(11) 3000-1009", email: "contato@anchieta.edu.br", observations: "", status: "Ativo" },
-  { id: "MNT-010", name: "Monte Sinai Educação Ltda.", cnpj: "01.010.010/0001-01", networkId: "IND-001", phone: "(41) 3000-1010", email: "contato@montesinai.edu.br", observations: "", status: "Ativo" },
+export const seedCommercialRegions: CommercialRegion[] = [
+  { id: "region-sudeste", name: "Sudeste" },
+];
+
+export const seedBusinessVerticals: BusinessVertical[] = [
+  { id: "vertical-contrato", name: "Contrato" },
+  { id: "vertical-adocao", name: "Adoção" },
 ];
 
 export const seedTerritories: Territory[] = [
-  { id: "ter-csp1", code: "CSP1", name: "São Paulo Centro", vertical: "Educação Básica", regional: "Sudeste", manager: "Patrícia Moura", status: "Ativo" },
-  { id: "ter-csp2", code: "CSP2", name: "São Paulo Interior", vertical: "Educação Básica", regional: "Sudeste", manager: "Patrícia Moura", status: "Ativo" },
-  { id: "ter-cmg1", code: "CMG1", name: "Minas Gerais", vertical: "Educação Básica", regional: "Sudeste", manager: "Ricardo Lima", status: "Ativo" },
-  { id: "ter-crj1", code: "CRJ1", name: "Rio de Janeiro", vertical: "Educação Básica", regional: "Sudeste", manager: "Ricardo Lima", status: "Ativo" },
+  { id: "ter-csp1", code: "CSP1", name: "São Paulo Centro", regionId: "region-sudeste", regional: "Sudeste", verticalId: "vertical-contrato", vertical: "Contrato" },
+  { id: "ter-csp2", code: "CSP2", name: "São Paulo Interior", regionId: "region-sudeste", regional: "Sudeste", verticalId: "vertical-contrato", vertical: "Contrato" },
+  { id: "ter-cmg1", code: "CMG1", name: "Minas Gerais", regionId: "region-sudeste", regional: "Sudeste", verticalId: "vertical-contrato", vertical: "Contrato" },
+  { id: "ter-crj1", code: "CRJ1", name: "Rio de Janeiro", regionId: "region-sudeste", regional: "Sudeste", verticalId: "vertical-contrato", vertical: "Contrato" },
+];
+
+export const seedAccessRoles: AccessRole[] = [
+  { code: "consultant", name: "Consultor", rank: 10 },
+  { code: "regional_manager", name: "Gerente Regional", rank: 20 },
+  { code: "national_manager", name: "Gerente Nacional", rank: 30 },
+  { code: "director", name: "Diretoria", rank: 40 },
+  { code: "admin", name: "Administrador", rank: 50 },
+];
+
+export const seedUserProfiles: UserProfileSummary[] = [
+  { id: "profile-ms", name: "Matheus Silva", email: "matheus.silva@crm.edu.br", phone: "(11) 99999-1001", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "consultant", accessRoleName: "Consultor", employeeCode: "CON-MS", jobTitle: "Consultor Comercial", managerId: "profile-ac", managerName: "Ana Costa", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-csp1", territoryCode: "CSP1", territoryName: "São Paulo Centro", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-ms" },
+  { id: "profile-ac", name: "Ana Costa", email: "ana.costa@crm.edu.br", phone: "(11) 99999-1002", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "regional_manager", accessRoleName: "Gerente Regional", employeeCode: "CON-AC", jobTitle: "Gerente Regional", managerId: "profile-rl", managerName: "Rafael Lima", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-csp2", territoryCode: "CSP2", territoryName: "São Paulo Interior", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-ac" },
+  { id: "profile-rl", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "national_manager", accessRoleName: "Gerente Nacional", employeeCode: "CON-RL", jobTitle: "Gerente Nacional", managerId: "profile-jm", managerName: "Júlia Mendes", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-cmg1", territoryCode: "CMG1", territoryName: "Minas Gerais", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-rl" },
+  { id: "profile-jm", name: "Júlia Mendes", email: "julia.mendes@crm.edu.br", phone: "(21) 99999-1004", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "director", accessRoleName: "Diretoria", employeeCode: "CON-JM", jobTitle: "Diretora Comercial", managerId: "", managerName: "", directorId: "", directorName: "", territoryId: "ter-crj1", territoryCode: "CRJ1", territoryName: "Rio de Janeiro", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-jm" },
+  { id: "profile-admin", name: "Administrador CRM", email: "admin@crm.edu.br", phone: "", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "admin", accessRoleName: "Administrador", employeeCode: "", jobTitle: "", managerId: "", managerName: "", directorId: "", directorName: "", territoryId: "", territoryCode: "", territoryName: "", regional: "", vertical: "" },
 ];
 
 export const seedConsultants: Consultant[] = [
-  { id: "con-ms", name: "Matheus Silva", email: "matheus.silva@crm.edu.br", phone: "(11) 99999-1001", role: "Consultor Comercial", manager: "Patrícia Moura", director: "Fernanda Castro", regional: "Sudeste", territoryId: "ter-csp1", vertical: "Educação Básica", status: "Ativo" },
-  { id: "con-ac", name: "Ana Costa", email: "ana.costa@crm.edu.br", phone: "(11) 99999-1002", role: "Consultora Comercial", manager: "Patrícia Moura", director: "Fernanda Castro", regional: "Sudeste", territoryId: "ter-csp2", vertical: "Educação Básica", status: "Ativo" },
-  { id: "con-rl", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", role: "Consultor Comercial", manager: "Ricardo Lima", director: "Fernanda Castro", regional: "Sudeste", territoryId: "ter-cmg1", vertical: "Educação Básica", status: "Ativo" },
-  { id: "con-jm", name: "Júlia Mendes", email: "julia.mendes@crm.edu.br", phone: "(21) 99999-1004", role: "Consultora Comercial", manager: "Ricardo Lima", director: "Fernanda Castro", regional: "Sudeste", territoryId: "ter-crj1", vertical: "Educação Básica", status: "Ativo" },
+  { id: "con-ms", profileId: "profile-ms", legacyConsultantId: "con-ms", employeeCode: "CON-MS", accessRoleCode: "consultant", name: "Matheus Silva", email: "matheus.silva@crm.edu.br", phone: "(11) 99999-1001", role: "Consultor Comercial", managerId: "profile-ac", manager: "Ana Costa", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-csp1", vertical: "Educação Básica", status: "Ativo" },
+  { id: "con-ac", profileId: "profile-ac", legacyConsultantId: "con-ac", employeeCode: "CON-AC", accessRoleCode: "regional_manager", name: "Ana Costa", email: "ana.costa@crm.edu.br", phone: "(11) 99999-1002", role: "Gerente Regional", managerId: "profile-rl", manager: "Rafael Lima", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-csp2", vertical: "Educação Básica", status: "Ativo" },
+  { id: "con-rl", profileId: "profile-rl", legacyConsultantId: "con-rl", employeeCode: "CON-RL", accessRoleCode: "national_manager", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", role: "Gerente Nacional", managerId: "profile-jm", manager: "Júlia Mendes", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-cmg1", vertical: "Educação Básica", status: "Ativo" },
+  { id: "con-jm", profileId: "profile-jm", legacyConsultantId: "con-jm", employeeCode: "CON-JM", accessRoleCode: "director", name: "Júlia Mendes", email: "julia.mendes@crm.edu.br", phone: "(21) 99999-1004", role: "Diretora Comercial", managerId: "", manager: "", directorId: "", director: "", regional: "Sudeste", territoryId: "ter-crj1", vertical: "Educação Básica", status: "Ativo" },
 ];
 
 export const seedContracts: Contract[] = [
@@ -180,14 +270,15 @@ export const seedAccounts: Account[] = rawAccounts.map(account => {
   const profile = schoolProfiles[account.id];
   const order = rawAccounts.findIndex(item => item.id === account.id) + 1;
   const networkId = seedNetworks.find(item => item.name === profile.network)?.id ?? "IND-001";
-  const maintainerId = seedMaintainers.find(item => item.name === profile.maintainer)?.id ?? "MNT-001";
-  return { ...account, ...profile, networkId, maintainerId, territoryId: territoryIdByCode[profile.salesTerritory] ?? "ter-csp1", consultantId: consultantIdByInitials[account.owner.initials] ?? "con-ms", schoolId: `ESC-${String(order).padStart(5, "0")}`, sic: `SIC-${4100 + order}`, mecCode: `35${100000 + order}`, zipCode: `0${order}000-000`, street: "Avenida Educacional", streetNumber: String(100 + order), complement: "Unidade principal", neighborhood: "Centro", municipalityCode: `35${5000 + order}`, microregion: "Microrregião Metropolitana", mesoregion: "Mesorregião Estadual", address: `Avenida Educacional, ${100 + order} · ${profile.city}, ${profile.state}`, size: `${profile.totalStudents} alunos`, earlyChildhoodStudents: Math.round(profile.totalStudents * .2), elementaryOneStudents: Math.round(profile.totalStudents * .32), elementaryTwoStudents: Math.round(profile.totalStudents * .28), highSchoolStudents: Math.round(profile.totalStudents * .2), totalScore: Math.min(100, profile.commercialScore + 4), commercialMo: `MO-${profile.salesTerritory}`, consultant: account.owner, manager: "Gestor Comercial Regional", previousTerritory: profile.salesTerritory, potential: profile.classification === "Premium" ? "Alto" : "Médio", website: `www.${profile.schoolName.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "").replace(/(^-|-$)/g, "")}.edu.br` };
+  return { ...account, ...profile, nec: "Não", networkId, territoryId: territoryIdByCode[profile.salesTerritory] ?? "ter-csp1", consultantId: consultantIdByInitials[account.owner.initials] ?? "con-ms", schoolId: `ESC-${String(order).padStart(5, "0")}`, sic: `SIC-${4100 + order}`, mecCode: `35${100000 + order}`, zipCode: `0${order}000-000`, street: "Avenida Educacional", streetNumber: String(100 + order), neighborhood: "Centro", enrollmentYear: 2026, address: `Avenida Educacional, ${100 + order} · ${profile.city}, ${profile.state}`, size: `${profile.totalStudents} alunos`, earlyChildhoodStudents: Math.round(profile.totalStudents * .2), elementaryOneStudents: Math.round(profile.totalStudents * .32), elementaryTwoStudents: Math.round(profile.totalStudents * .28), highSchoolStudents: Math.round(profile.totalStudents * .2), totalScore: Math.min(100, profile.commercialScore + 4), consultant: account.owner, manager: "Gestor Comercial Regional", potential: profile.classification === "Premium" ? "Alto" : "Médio", website: `www.${profile.schoolName.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "").replace(/(^-|-$)/g, "")}.edu.br` };
 });
 
 const opportunityTypes: Opportunity["type"][] = ["Renovação", "Expansão", "Nova Venda", "Cross Sell"];
 export const seedOpportunities: Opportunity[] = rawOpportunities.map((opportunity, index) => {
   const profile = schoolProfiles[opportunity.accountId]; const account = seedAccounts.find(item => item.id === opportunity.accountId)!; const type = opportunityTypes[index % opportunityTypes.length]!; const product = seedProducts[index % seedProducts.length]!;
-  return { ...opportunity, networkId: account.networkId, maintainerId: account.maintainerId, territoryId: account.territoryId, consultantId: account.consultantId, company: profile.schoolName, schoolName: profile.schoolName, segment: profile.segment, website: `www.${profile.schoolName.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "").replace(/(^-|-$)/g, "")}.edu.br`, number: `OPP-EDU-2026-${String(index + 1).padStart(4, "0")}`, type, network: profile.network, congregation: profile.congregation, maintainer: profile.maintainer, territory: profile.salesTerritory, vertical: profile.commercialVertical, probability: 55 + (index % 4) * 10, accountScore: profile.commercialScore, studentRange: profile.studentRange, totalStudents: profile.totalStudents, accountStatus: profile.accountStatus, city: profile.city, state: profile.state, updatedAt: opportunity.createdAt, expectedCloseAt: opportunity.nextMeeting, closedAt: opportunity.stage === "contrato_assinado" || opportunity.stage === "declinado_perdido" ? opportunity.nextMeeting : "Não fechado", pains: "Processos pedagógicos e comerciais descentralizados.", needs: "Visibilidade de indicadores e evolução da aprendizagem.", objective: "Modernizar a operação educacional e apoiar o crescimento da escola.", currentCompetitor: "Solução atual fragmentada", commercialStrategy: "Conectar a necessidade pedagógica ao potencial de expansão da escola.", executiveSummary: "Escola com aderência às soluções educacionais e interlocução ativa com o consultor.", observations: "Acompanhar o calendário pedagógico e o comitê da mantenedora.", products: [{ productId: product.id, quantity: index % 2 + 1, value: opportunity.value, discount: index % 3 === 0 ? 5 : 0 }, ...(index % 3 === 0 ? [{ productId: seedProducts[(index + 1) % seedProducts.length]!.id, quantity: 1, value: Math.round(opportunity.value * .25), discount: 0 }] : [])], description: `${type} — ${product.name}` };
+  const productSegments: OpportunityProduct["segment"][] = ["1º ano", "2º ano", "3º ano"];
+  const products = [{ productId: product.id, quantity: index % 2 + 1, value: opportunity.value, discount: index % 3 === 0 ? 5 : 0 }, ...(index % 3 === 0 ? [{ productId: seedProducts[(index + 1) % seedProducts.length]!.id, quantity: 1, value: Math.round(opportunity.value * .25), discount: 0 }] : [])].map((item, productIndex) => ({ ...item, segment: productSegments[productIndex % productSegments.length]! }));
+  return { ...opportunity, funnel: "prospeccao", networkId: account.networkId, territoryId: account.territoryId, consultantId: account.consultantId, company: profile.schoolName, schoolName: profile.schoolName, segment: profile.segment, website: `www.${profile.schoolName.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, "").replace(/(^-|-$)/g, "")}.edu.br`, number: `OPP-EDU-2026-${String(index + 1).padStart(4, "0")}`, type, network: profile.network, congregation: profile.congregation, territory: profile.salesTerritory, vertical: profile.commercialVertical, probability: 55 + (index % 4) * 10, accountScore: profile.commercialScore, studentRange: profile.studentRange, totalStudents: profile.totalStudents, accountStatus: profile.accountStatus, city: profile.city, state: profile.state, updatedAt: opportunity.createdAt, expectedCloseAt: opportunity.nextMeeting, closedAt: opportunity.stage === "contrato_assinado" || opportunity.stage === "declinado_perdido" ? opportunity.nextMeeting : "Não fechado", pains: "Processos pedagógicos e comerciais descentralizados.", needs: "Visibilidade de indicadores e evolução da aprendizagem.", objective: "Modernizar a operação educacional e apoiar o crescimento da escola.", currentCompetitor: "Solução atual fragmentada", commercialStrategy: "Conectar a necessidade pedagógica ao potencial de expansão da escola.", executiveSummary: "Escola com aderência às soluções educacionais e interlocução ativa com o consultor.", observations: "Acompanhar o calendário pedagógico e o comitê da rede.", products, description: `${type} — ${product.name}` };
 });
 
 

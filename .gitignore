@@ -1,2 +1,9 @@
 node_modules/
+.pnpm-store/
 .next/
+.next-dev/
+.next-e2e/
+.next-remote-validation/
+.next-territory-test/
+.env*.local
+supabase/.temp/
