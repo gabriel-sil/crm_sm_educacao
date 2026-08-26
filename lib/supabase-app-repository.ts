@@ -8,7 +8,11 @@ import { normalizeRepositoryError } from "./repository-error";
 import { mapSchoolRecord } from "./master-school-record";
 import { buildSchoolRegistrationPayload } from "./school-registration";
 import type { SchoolImportResult, SchoolImportRow, SchoolImportValidation } from "./school-import";
+import type { NetworkImportResult, NetworkImportRow, NetworkImportValidation } from "./network-import";
+import type { OpportunityImportResult, OpportunityImportRow, OpportunityImportValidation } from "./opportunity-import";
+import { normalizePipelinePageLimit, type PipelinePage, type PipelinePageRequest } from "./pipeline-pagination";
 import { getSupabaseBrowserClient } from "./supabase-client";
+import type { OpportunityFormInput, OpportunityHistoryEvent, OpportunityHistoryPage, OpportunityNote } from "./opportunity-history";
 import { buildTerritoryPayload, mapTerritoryRecord, type TerritoryInput } from "./territory";
 import { buildNetworkPayload, mapNetworkRecord, type NetworkInput } from "./network";
 import {
@@ -144,6 +148,19 @@ export type SupabaseAppRepository = AsyncRepository<SupabaseAppStore> & {
   saveSchool: (account: Account, network?: Network, omitCommercialIntelligence?: boolean) => Promise<Account>;
   validateSchoolImport: (rows: SchoolImportRow[]) => Promise<SchoolImportValidation>;
   importSchools: (rows: SchoolImportRow[]) => Promise<{ result: SchoolImportResult; accounts: Account[] }>;
+  validateOpportunityImport: (rows: OpportunityImportRow[]) => Promise<OpportunityImportValidation>;
+  importOpportunities: (rows: OpportunityImportRow[], filename: string) => Promise<OpportunityImportResult>;
+  loadPipelinePage: (request: PipelinePageRequest, accounts: Account[]) => Promise<PipelinePage<Opportunity>>;
+  loadOpportunity: (id: string, accounts: Account[]) => Promise<Opportunity | null>;
+  loadOpportunityHistory: (id: string, cursor?: { occurredAt: string; id: string }) => Promise<OpportunityHistoryPage>;
+  loadOpportunityNotes: (id: string) => Promise<OpportunityNote[]>;
+  addOpportunityNote: (id: string, content: string) => Promise<OpportunityNote>;
+  createOpportunity: (input: OpportunityFormInput, accounts: Account[]) => Promise<Opportunity>;
+  updateOpportunity: (id: string, input: OpportunityFormInput, accounts: Account[]) => Promise<Opportunity>;
+  saveOpportunityContext: (opportunity: Opportunity) => Promise<void>;
+  saveMoverAnswers: (id: string, answers: Record<string, string>) => Promise<void>;
+  validateNetworkImport: (rows: NetworkImportRow[]) => Promise<NetworkImportValidation>;
+  importNetworks: (rows: NetworkImportRow[]) => Promise<{ result: NetworkImportResult; networks: Network[] }>;
   inactivateSchool: (id: string) => Promise<Account>;
   saveTerritory: (input: TerritoryInput) => Promise<Territory>;
   saveNetwork: (input: NetworkInput) => Promise<Network>;
@@ -170,6 +187,8 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
       novas: Number(source.novas ?? 0),
       ignoradas: Number(source.ignoradas ?? 0),
       invalidas: Number(source.invalidas ?? 0),
+      pendentes: Number(source.pendentes ?? 0),
+      avisos_total: Number(source.avisos_total ?? 0),
       linhas: array(source.linhas).map(item => {
         const line = object(item);
         return {
@@ -177,10 +196,54 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
           status: (line.status === "Nova" || line.status === "Ignorada" ? line.status : "Inválida") as "Nova" | "Ignorada" | "Inválida",
           nome_escola: String(line.nome_escola ?? ""),
           escola_existente_id: line.escola_existente_id ? String(line.escola_existente_id) : null,
+          pendente: Boolean(line.pendente),
           erros: array(line.erros).map(error => {
             const issue = object(error);
             return { linha: Number(issue.linha ?? line.linha ?? 0), campo: String(issue.campo ?? "linha"), mensagem: String(issue.mensagem ?? "Dado inválido.") };
           }),
+          avisos: array(line.avisos).map(warning => {
+            const issue = object(warning);
+            return { linha: Number(issue.linha ?? line.linha ?? 0), campo: String(issue.campo ?? "linha"), mensagem: String(issue.mensagem ?? "Dado ajustado para importação.") };
+          }),
+        };
+      }),
+    };
+  };
+  const mapNetworkImportValidation = (value: unknown): NetworkImportValidation => {
+    const source = object(value);
+    return {
+      valido: Boolean(source.valido), total: Number(source.total ?? 0), novas: Number(source.novas ?? 0),
+      ignoradas: Number(source.ignoradas ?? 0), invalidas: Number(source.invalidas ?? 0),
+      linhas: array(source.linhas).map(item => {
+        const line = object(item);
+        return {
+          linha: Number(line.linha ?? 0),
+          status: (line.status === "Nova" || line.status === "Ignorada" ? line.status : "Inválida") as "Nova" | "Ignorada" | "Inválida",
+          nome_rede: String(line.nome_rede ?? ""),
+          rede_existente_id: line.rede_existente_id ? String(line.rede_existente_id) : null,
+          erros: array(line.erros).map(error => {
+            const issue = object(error);
+            return { linha: Number(issue.linha ?? line.linha ?? 0), campo: String(issue.campo ?? "linha"), mensagem: String(issue.mensagem ?? "Dado inválido.") };
+          }),
+        };
+      }),
+    };
+  };
+  const mapOpportunityImportValidation = (value: unknown): OpportunityImportValidation => {
+    const source = object(value);
+    return {
+      valido: Boolean(source.valido), total: Number(source.total ?? 0), novas: Number(source.novas ?? 0),
+      ignoradas: Number(source.ignoradas ?? 0), invalidas: Number(source.invalidas ?? 0), avisos_total: Number(source.avisos_total ?? 0),
+      linhas: array(source.linhas).map(item => {
+        const line = object(item);
+        const mapIssues = (items: unknown) => array(items).map(issue => {
+          const value = object(issue);
+          return { linha: Number(value.linha ?? line.linha ?? 0), campo: String(value.campo ?? "linha"), mensagem: String(value.mensagem ?? "Dado inválido.") };
+        });
+        return {
+          linha: Number(line.linha ?? 0),
+          status: (line.status === "Nova" || line.status === "Ignorada" ? line.status : "Inválida") as "Nova" | "Ignorada" | "Inválida",
+          nome_escola: String(line.nome_escola ?? ""), erros: mapIssues(line.erros), avisos: mapIssues(line.avisos),
         };
       }),
     };
@@ -265,7 +328,7 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
       if (!session.data.session) return null;
       const [schoolRows, opportunityRows, networkRows, territoryRows, regionRows, verticalRows, profileRows, roleRows, permissionResult] = await Promise.all([
         fetchMasterSchools(),
-        fetchPaged("v_detalhes_oportunidades", "oportunidades"),
+        Promise.resolve([] as Record<string, unknown>[]),
         fetchMasterNetworks(),
         fetchMasterTerritories(),
         readRows("regiões comerciais", db.from("regioes_comerciais").select("id,nome,criado_em,atualizado_em").order("nome")),
@@ -308,6 +371,140 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
         networks.forEach(network => networkSnapshots.set(network.id, snapshot(network)));
         Object.entries(moverNotes).forEach(([key, answer]) => moverSnapshots.set(key, snapshot(answer)));
       return { opportunities, master: { accounts, networks, territories, commercialRegions, businessVerticals, consultants, userProfiles, accessRoles, canManageMasterData: Boolean(permissionResult.data) }, moverNotes };
+    },
+
+    async loadPipelinePage(request, accounts) {
+      if (!client) return { items: [], total: 0, hasMore: false };
+      const session = await client.auth.getSession();
+      if (session.error) throw normalizeRepositoryError(session.error, "sessão do usuário");
+      if (!session.data.session) throw normalizeRepositoryError(new Error("Sessão encerrada."), "oportunidades");
+      const limit = normalizePipelinePageLimit(request.limit, 10);
+      try {
+        const result = await db.rpc("listar_oportunidades_pipeline", {
+          p_funil: request.funnel === "base" ? "base" : "prospecting",
+          p_etapa: request.stage ?? null,
+          p_busca: request.query?.trim() || null,
+          p_consultor_id: isUuid(request.consultantId) ? request.consultantId : null,
+          p_territorio_id: isUuid(request.territoryId) ? request.territoryId : null,
+          p_limite: limit + 1,
+          p_cursor_criado_em: request.cursor?.createdAt ?? null,
+          p_cursor_id: isUuid(request.cursor?.id) ? request.cursor?.id : null,
+        });
+        if (result.error) throw result.error;
+        const source = array(result.data).map(item => object(item));
+        const visible = source.slice(0, limit);
+        const last = visible.at(-1);
+        return {
+          items: visible.map(item => mapOpportunity(object(item.oportunidade), accounts)),
+          total: Number(source[0]?.total_registros ?? 0),
+          hasMore: source.length > limit,
+          nextCursor: last ? { createdAt: String(object(last.oportunidade).criado_em), id: String(object(last.oportunidade).id) } : undefined,
+        };
+      } catch (error) {
+        throw normalizeRepositoryError(error, "oportunidades", "Não foi possível carregar a próxima página de oportunidades.");
+      }
+    },
+
+    async loadOpportunity(id, accounts) {
+      if (!client || !isUuid(id)) return null;
+      const session = await client.auth.getSession();
+      if (session.error) throw normalizeRepositoryError(session.error, "sessão do usuário");
+      if (!session.data.session) throw normalizeRepositoryError(new Error("Sessão encerrada."), "oportunidade");
+      try {
+        const result = await db.from("v_detalhes_oportunidades").select("*").eq("id", id).maybeSingle();
+        if (result.error) throw result.error;
+        if (!result.data) return null;
+        const opportunity = mapOpportunity(object(result.data), accounts);
+        opportunitySnapshots.set(opportunity.id, snapshot(opportunity));
+        return opportunity;
+      } catch (error) {
+        throw normalizeRepositoryError(error, "oportunidade", "Não foi possível carregar os detalhes desta oportunidade.");
+      }
+    },
+
+    async loadOpportunityHistory(id, cursor) {
+      if (!client || !isUuid(id)) return { items: [], total: 0, hasMore: false };
+      const result = await db.rpc("listar_historico_oportunidade", {
+        p_oportunidade_id: id, p_limite: 26,
+        p_cursor_ocorrido_em: cursor?.occurredAt ?? null,
+        p_cursor_id: cursor?.id ?? null,
+      });
+      if (result.error) throw normalizeRepositoryError(result.error, "histórico da oportunidade");
+      const rows = array(result.data).map(object);
+      const visible = rows.slice(0, 25);
+      const items: OpportunityHistoryEvent[] = visible.map(row => {
+        const event = object(row.evento);
+        return {
+          id: String(event.id), opportunityId: String(event.oportunidade_id), category: String(event.categoria),
+          actionType: String(event.tipo_acao), authorId: event.autor_id ? String(event.autor_id) : null,
+          authorName: String(event.autor_nome), occurredAt: String(event.ocorrido_em), actionName: String(event.nome_acao),
+          description: String(event.descricao), changes: array(event.alteracoes),
+        };
+      });
+      const last = items.at(-1);
+      return { items, total: Number(rows[0]?.total_registros ?? 0), hasMore: rows.length > 25, nextCursor: last ? { occurredAt: last.occurredAt, id: last.id } : undefined };
+    },
+
+    async loadOpportunityNotes(id) {
+      if (!client || !isUuid(id)) return [];
+      const result = await db.rpc("listar_notas_oportunidade", { p_oportunidade_id: id });
+      if (result.error) throw normalizeRepositoryError(result.error, "notas da oportunidade");
+      return array(result.data).map(item => {
+        const note = object(item);
+        return { id: String(note.id), content: String(note.conteudo), createdAt: String(note.criado_em), authorId: note.autor_id ? String(note.autor_id) : null, authorName: String(note.autor_nome) };
+      });
+    },
+
+    async addOpportunityNote(id, content) {
+      const result = await db.rpc("adicionar_nota_oportunidade", { p_oportunidade_id: id, p_conteudo: content, p_chave_idempotencia: crypto.randomUUID() });
+      if (result.error) throw normalizeRepositoryError(result.error, "nota da oportunidade");
+      const note = object(result.data);
+      return { id: String(note.id), content: String(note.conteudo), createdAt: String(note.criado_em), authorId: note.autor_id ? String(note.autor_id) : null, authorName: String(note.autor_nome) };
+    },
+
+    async createOpportunity(input, accounts) {
+      const result = await db.rpc("criar_oportunidade", { p_cadastro: {
+        funil: input.funnel === "base" ? "base" : "prospecting", escola_id: input.accountId,
+        territorio_comercial_id: input.territoryId, consultor_responsavel_id: input.consultantId,
+        tipo_oportunidade: typeToDb(input.type), titulo: input.title, descricao: input.description || null,
+        valor: input.value, proxima_reuniao_em: input.nextMeetingAt || null, previsao_fechamento_em: input.expectedCloseAt || null,
+      }, p_chave_idempotencia: crypto.randomUUID() });
+      if (result.error) throw normalizeRepositoryError(result.error, "criação da oportunidade");
+      const saved = await this.loadOpportunity(String(result.data), accounts);
+      if (!saved) throw new Error("A oportunidade foi criada, mas não pôde ser recarregada.");
+      return saved;
+    },
+
+    async updateOpportunity(id, input, accounts) {
+      const result = await db.rpc("atualizar_oportunidade", { p_oportunidade_id: id, p_alteracoes: {
+        escola_id: input.accountId, territorio_comercial_id: input.territoryId, consultor_responsavel_id: input.consultantId,
+        tipo_oportunidade: typeToDb(input.type), titulo: input.title, descricao: input.description || null,
+        valor: input.value, proxima_reuniao_em: input.nextMeetingAt || null, previsao_fechamento_em: input.expectedCloseAt || null,
+      }, p_chave_idempotencia: crypto.randomUUID() });
+      if (result.error) throw normalizeRepositoryError(result.error, "edição da oportunidade");
+      const saved = await this.loadOpportunity(id, accounts);
+      if (!saved) throw new Error("A oportunidade foi atualizada, mas não pôde ser recarregada.");
+      return saved;
+    },
+
+    async saveOpportunityContext(opportunity) {
+      const result = await db.rpc("salvar_contexto_oportunidade", { p_oportunidade_id: opportunity.id, p_contexto: {
+        dores: opportunity.pains || null, necessidades: opportunity.needs || null, objetivo: opportunity.objective || null,
+        concorrente_atual: opportunity.currentCompetitor || null, tipo_negociacao_comercial: opportunity.commercialDealType || null,
+        anos_contrato: opportunity.contractYears || null, janela_saida: opportunity.exitWindow || null,
+        estrategia_comercial: opportunity.commercialStrategy || null, resumo_executivo: opportunity.executiveSummary || null,
+        observacoes: opportunity.observations || null,
+      }, p_chave_idempotencia: crypto.randomUUID() });
+      if (result.error) throw normalizeRepositoryError(result.error, "contexto da oportunidade");
+    },
+
+    async saveMoverAnswers(id, answers) {
+      const encoded = Object.fromEntries(Object.entries(answers).map(([field, value]) => {
+        const match = field.match(/^(.+)-(\d+)$/); const category = match ? ({ Mapa: "map", "Obstáculo": "obstacle", "Validação": "validation", Evento: "event", "Reconfirmar Evento": "event_reconfirmation" } as Record<string, string>)[match[1]!] : undefined;
+        return [category && match ? `${category}_${String(Number(match[2]) + 1).padStart(2, "0")}` : field, value];
+      }));
+      const result = await db.rpc("salvar_respostas_mover", { p_oportunidade_id: id, p_respostas: encoded, p_chave_idempotencia: crypto.randomUUID() });
+      if (result.error) throw normalizeRepositoryError(result.error, "respostas MOVER");
     },
 
     async saveSchool(account, network, omitCommercialIntelligence = false) {
@@ -366,11 +563,73 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
           importadas: Number(object(response.data).importadas ?? 0),
         };
         if (!result.sucesso) return { result, accounts: [] };
-        const accounts = (await fetchMasterSchools()).map(mapSchoolRecord);
+        const accounts = array(object(response.data).escolas_importadas).map(item => mapSchoolRecord(object(item)));
         accounts.forEach(account => accountSnapshots.set(account.id, snapshot(account)));
         return { result, accounts };
       } catch (error) {
         throw normalizeRepositoryError(error, "importação de escolas", "Nenhuma escola foi gravada.");
+      }
+    },
+
+    async validateOpportunityImport(rows) {
+      if (!client) throw normalizeRepositoryError(new Error("Cliente Supabase indisponível."), "validação da importação de oportunidades");
+      const session = await client.auth.getSession();
+      if (session.error) throw normalizeRepositoryError(session.error, "sessão do usuário");
+      if (!session.data.session) throw normalizeRepositoryError(new Error("Sessão encerrada."), "validação da importação de oportunidades");
+      try {
+        const result = await db.rpc("validar_importacao_oportunidades", { p_linhas: rows });
+        if (result.error) throw result.error;
+        return mapOpportunityImportValidation(result.data);
+      } catch (error) {
+        throw normalizeRepositoryError(error, "validação da importação de oportunidades", "Não foi possível validar o arquivo no banco.");
+      }
+    },
+
+    async importOpportunities(rows, filename) {
+      if (!client) throw normalizeRepositoryError(new Error("Cliente Supabase indisponível."), "importação de oportunidades");
+      const session = await client.auth.getSession();
+      if (session.error) throw normalizeRepositoryError(session.error, "sessão do usuário");
+      if (!session.data.session) throw normalizeRepositoryError(new Error("Sessão encerrada."), "importação de oportunidades");
+      try {
+        const response = await db.rpc("importar_oportunidades", { p_linhas: rows, p_nome_arquivo: filename });
+        if (response.error) throw response.error;
+        const validation = mapOpportunityImportValidation(response.data);
+        return { ...validation, sucesso: Boolean(object(response.data).sucesso), importadas: Number(object(response.data).importadas ?? 0) };
+      } catch (error) {
+        throw normalizeRepositoryError(error, "importação de oportunidades", "Nenhuma oportunidade foi gravada.");
+      }
+    },
+
+    async validateNetworkImport(rows) {
+      if (!client) throw normalizeRepositoryError(new Error("Cliente Supabase indisponível."), "validação da importação de redes");
+      const session = await client.auth.getSession();
+      if (session.error) throw normalizeRepositoryError(session.error, "sessão do usuário");
+      if (!session.data.session) throw normalizeRepositoryError(new Error("Sessão encerrada."), "validação da importação de redes");
+      try {
+        const result = await db.rpc("validar_importacao_redes_cadastro_mestre", { p_linhas: rows });
+        if (result.error) throw result.error;
+        return mapNetworkImportValidation(result.data);
+      } catch (error) {
+        throw normalizeRepositoryError(error, "validação da importação de redes", "Não foi possível validar o arquivo no banco.");
+      }
+    },
+
+    async importNetworks(rows) {
+      if (!client) throw normalizeRepositoryError(new Error("Cliente Supabase indisponível."), "importação de redes");
+      const session = await client.auth.getSession();
+      if (session.error) throw normalizeRepositoryError(session.error, "sessão do usuário");
+      if (!session.data.session) throw normalizeRepositoryError(new Error("Sessão encerrada."), "importação de redes");
+      try {
+        const response = await db.rpc("importar_redes_cadastro_mestre", { p_linhas: rows });
+        if (response.error) throw response.error;
+        const validation = mapNetworkImportValidation(response.data);
+        const result: NetworkImportResult = { ...validation, sucesso: Boolean(object(response.data).sucesso), importadas: Number(object(response.data).importadas ?? 0) };
+        if (!result.sucesso) return { result, networks: [] };
+        const networks = (await fetchMasterNetworks()).map(mapNetworkRecord);
+        networks.forEach(network => networkSnapshots.set(network.id, snapshot(network)));
+        return { result, networks };
+      } catch (error) {
+        throw normalizeRepositoryError(error, "importação de redes", "Nenhuma rede foi gravada.");
       }
     },
 
@@ -532,7 +791,7 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
         }
         const profiles = changedAccounts.filter(item => isUuid(item.id)).map(item => ({
           escola_id: item.id,
-          classificacao: ({ Premium: "premium", "Intermediário": "intermediate", Popular: "popular" } as const)[item.classification],
+          classificacao: item.classification === "Não informado" ? null : ({ Premium: "premium", "Intermediário": "intermediate", Popular: "popular" } as const)[item.classification],
           faixa_alunos: item.studentRange, pontuacao_comercial: item.commercialScore,
           pontuacao_total: item.totalScore, potencial: item.potential,
           pontuacao_saude: item.healthScore ?? null,
@@ -540,6 +799,8 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
           tipo_carteira: item.portfolioType === "Base" ? "base" : "prospecting",
           receita_liquida_atual: item.currentNetRevenue ?? null,
           ativacao_sm_direto: item.smDirectActivation ?? null,
+          nec: item.nec === "Não informado" ? null : item.nec === "Sim",
+          validacao_pendente: Boolean(item.pendingValidation),
         }));
         if (profiles.length) {
           const result = await db.from("perfis_comerciais_escolas").upsert(profiles, { onConflict: "escola_id" });
@@ -588,7 +849,9 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
           if (result.error) throw result.error;
         }
         changedAccounts.forEach(account => accountSnapshots.set(account.id, snapshot(account)));
-        const changedOpportunities = store.opportunities.filter(item => opportunitySnapshots.get(item.id) !== snapshot(item));
+        // Oportunidades, contexto e MOVER usam exclusivamente RPCs transacionais.
+        // O salvamento genérico não pode contornar validações nem criar histórico duplicado.
+        const changedOpportunities: Opportunity[] = [];
         if (changedOpportunities.length) {
           const referenceResults = await Promise.all([
             db.from("funis_comerciais").select("id, codigo"),
@@ -602,6 +865,7 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
           const payload: Record<string, unknown> = {
             numero: opportunity.number, escola_id: opportunity.accountId,
             funil_comercial_id: pipelineId, consultor_responsavel_id: opportunity.consultantId,
+            territorio_comercial_id: opportunity.territoryId,
             tipo_oportunidade: typeToDb(opportunity.type), titulo: opportunity.description,
             descricao: opportunity.executiveSummary || null, valor: opportunity.value,
             probabilidade: opportunity.probability / 100, proxima_reuniao_em: opportunity.nextMeeting || null,
@@ -628,8 +892,7 @@ export function createSupabaseAppRepository(): SupabaseAppRepository {
             opportunitySnapshots.set(opportunity.id, snapshot(opportunity));
           }
         }
-        const changedAnswers = Object.entries(store.moverNotes)
-          .filter(([key, answer]) => moverSnapshots.get(key) !== snapshot(answer));
+        const changedAnswers: [string, string][] = [];
         if (changedAnswers.length) {
           const questions = await db.from("perguntas_mover").select("id, codigo, categoria");
           if (questions.error) throw questions.error;

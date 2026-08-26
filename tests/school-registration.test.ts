@@ -77,3 +77,25 @@ test("escola independente usa a rede técnica sem expor uma rede comercial", () 
   assert.equal(payload.escola.rede_ensino_id, independentNetwork.id);
   assert.equal(payload.rede, null);
 });
+
+test("rascunho preserva valores não informados e não cria relações artificiais", () => {
+  const payload = buildSchoolRegistrationPayload({
+    ...seedAccounts[0]!,
+    classification: "Não informado",
+    nec: "Não informado",
+    pendingValidation: true,
+    hasEnrollmentData: false,
+    earlyChildhoodStudents: 0,
+    elementaryOneStudents: 0,
+    elementaryTwoStudents: 0,
+    highSchoolStudents: 0,
+    territoryId: "",
+    consultantId: "",
+  });
+
+  assert.equal(payload.perfil_comercial.classificacao, null);
+  assert.equal(payload.perfil_comercial.nec, null);
+  assert.equal(payload.perfil_comercial.validacao_pendente, true);
+  assert.deepEqual(payload.matriculas, []);
+  assert.equal(payload.vinculo_comercial, null);
+});

@@ -4,8 +4,10 @@ import {
   SCHOOL_IMPORT_MAX_BYTES,
   SCHOOL_IMPORT_MAX_ROWS,
   buildSchoolImportTemplate,
+  attachSchoolImportOrigin,
   parseSchoolImportCsv,
   schoolImportColumns,
+  schoolImportFileHash,
 } from "../lib/school-import.ts";
 
 const values = (overrides: Record<string, string> = {}) => schoolImportColumns.map(column => overrides[column] ?? (column === "versao_template" ? "1" : ""));
@@ -14,6 +16,16 @@ test("modelo usa UTF-8 com BOM, ponto e vírgula e todos os campos versionados",
   const template = buildSchoolImportTemplate();
   assert.ok(template.startsWith("\uFEFF"));
   assert.equal(template.replace(/^\uFEFF/, "").trim(), schoolImportColumns.join(";"));
+  assert.equal(schoolImportColumns.at(-1), "estrategia");
+});
+
+test("parser mantém compatibilidade com estratégia na posição antiga", () => {
+  const legacyColumns: string[] = schoolImportColumns.filter(column => column !== "estrategia");
+  legacyColumns.splice(legacyColumns.indexOf("classe_matriz") + 1, 0, "estrategia");
+  const row = legacyColumns.map(column => column === "versao_template" ? "1" : column === "estrategia" ? "Conquistar" : "");
+  const parsed = parseSchoolImportCsv(`${legacyColumns.join(";")}\n${row.join(";")}`);
+  assert.deepEqual(parsed.issues, []);
+  assert.equal(parsed.rows[0]?.estrategia, "Conquistar");
 });
 
 test("parser aceita BOM, separador ponto e vírgula, aspas e linhas vazias", () => {
@@ -54,4 +66,15 @@ test("parser aplica limites de tamanho e quantidade", () => {
   const tooMany = parseSchoolImportCsv([header, ...Array.from({ length: SCHOOL_IMPORT_MAX_ROWS + 1 }, () => row)].join("\n"));
   assert.ok(tooMany.issues.some(issue => issue.mensagem.includes("500 escolas")));
   assert.equal(tooMany.rows.length, 0);
+});
+
+test("gera chaves internas estáveis sem alterar o cabeçalho do modelo", async () => {
+  const text = `${schoolImportColumns.join(";")}\n${values({ nome_escola: "Escola" }).join(";")}`;
+  const parsed = parseSchoolImportCsv(text);
+  const hash = await schoolImportFileHash(text);
+  const first = attachSchoolImportOrigin(parsed.rows, hash);
+  const repeated = attachSchoolImportOrigin(parsed.rows, await schoolImportFileHash(text));
+  assert.equal(first[0]?.chave_origem_importacao, repeated[0]?.chave_origem_importacao);
+  assert.match(first[0]?.chave_origem_importacao ?? "", /^[a-f0-9]{64}:2$/);
+  assert.equal(schoolImportColumns.includes("chave_origem_importacao" as never), false);
 });

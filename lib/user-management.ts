@@ -102,6 +102,7 @@ export function validateManagedUser(input: ManagedUserInput): string {
   if (!input.name.trim()) return "Informe o nome completo.";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email.trim())) return "Informe um e-mail válido.";
   if (!input.accessRoleCode) return "Selecione o papel de acesso.";
+  if ((input.accessRoleCode === "consultant" || input.accessRoleCode === "regional_manager") && !input.territoryId) return "Consultor e Gerente Regional precisam ter um território.";
   if (!input.id && !input.password) return "Informe a senha inicial.";
   if (input.password && input.password.length < 8) return "A senha deve ter no mínimo oito caracteres.";
   if (input.password !== input.passwordConfirmation) return "A confirmação da senha não confere.";

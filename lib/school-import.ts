@@ -23,7 +23,6 @@ export const schoolImportColumns = [
   "provincia",
   "confissao",
   "classe_matriz",
-  "estrategia",
   "oportunidade_mapeada",
   "abertura_ftd",
   "plano_acao_ia",
@@ -60,10 +59,15 @@ export const schoolImportColumns = [
   "papel_relacionamento_contato",
   "telefone_contato",
   "email_contato",
+  "estrategia",
 ] as const;
 
 export type SchoolImportColumn = typeof schoolImportColumns[number];
-export type SchoolImportRow = Record<SchoolImportColumn, string> & { linha: number };
+export type SchoolImportRow = Record<SchoolImportColumn, string> & {
+  linha: number;
+  /** Chave técnica estável. Não faz parte do CSV e impede duplicação ao repetir um lote. */
+  chave_origem_importacao?: string;
+};
 
 export type SchoolImportIssue = {
   linha: number;
@@ -77,6 +81,8 @@ export type SchoolImportLineValidation = {
   nome_escola: string;
   escola_existente_id?: string | null;
   erros: SchoolImportIssue[];
+  avisos: SchoolImportIssue[];
+  pendente: boolean;
 };
 
 export type SchoolImportValidation = {
@@ -85,6 +91,8 @@ export type SchoolImportValidation = {
   novas: number;
   ignoradas: number;
   invalidas: number;
+  pendentes: number;
+  avisos_total: number;
   linhas: SchoolImportLineValidation[];
 };
 
@@ -210,3 +218,11 @@ export function buildSchoolImportTemplate() {
   return `\uFEFF${schoolImportColumns.join(";")}\r\n`;
 }
 
+export async function schoolImportFileHash(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.replace(/^\uFEFF/, "")));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function attachSchoolImportOrigin(rows: SchoolImportRow[], fileHash: string): SchoolImportRow[] {
+  return rows.map(row => ({ ...row, chave_origem_importacao: `${fileHash}:${row.linha}` }));
+}

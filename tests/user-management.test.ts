@@ -36,3 +36,10 @@ test("valida senha mínima, confirmação e papel obrigatório", () => {
   assert.match(validateManagedUser({ ...baseInput, accessRoleCode: "" }), /papel/i);
   assert.equal(validateManagedUser(baseInput), "");
 });
+
+test("consultor e gerente regional exigem território, sem restringir diretoria", () => {
+  assert.match(validateManagedUser({ ...baseInput, accessRoleCode: "consultant" }), /território/i);
+  assert.match(validateManagedUser({ ...baseInput, accessRoleCode: "regional_manager" }), /território/i);
+  assert.equal(validateManagedUser({ ...baseInput, accessRoleCode: "director" }), "");
+  assert.equal(validateManagedUser({ ...baseInput, accessRoleCode: "consultant", territoryId: "territorio-1" }), "");
+});

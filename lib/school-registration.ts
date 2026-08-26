@@ -28,7 +28,9 @@ export function buildSchoolRegistrationPayload(account: Account, network?: Netwo
     Premium: "premium",
     "Intermediário": "intermediate",
     Popular: "popular",
-  } as const)[account.classification];
+  } as const)[account.classification as "Premium" | "Intermediário" | "Popular"] ?? null;
+  const hasEnrollmentData = Boolean(account.hasEnrollmentData
+    || account.earlyChildhoodStudents || account.elementaryOneStudents || account.elementaryTwoStudents || account.highSchoolStudents);
 
   return {
     ano_letivo: account.enrollmentYear || new Date().getFullYear(),
@@ -66,19 +68,20 @@ export function buildSchoolRegistrationPayload(account: Account, network?: Netwo
     perfil_comercial: {
       classificacao: classification,
       faixa_alunos: account.studentRange,
-      nec: account.nec === "Sim",
+      nec: account.nec === "Não informado" ? null : account.nec === "Sim",
+      validacao_pendente: Boolean(account.pendingValidation),
       ...(!omitCommercialIntelligence ? {
         pontuacao_comercial: account.commercialScore,
         pontuacao_total: account.totalScore,
         potencial: account.potential,
       } : {}),
     },
-    matriculas: [
+    matriculas: hasEnrollmentData ? [
       { codigo_segmento: "educacao_infantil", quantidade_alunos: account.earlyChildhoodStudents },
       { codigo_segmento: "fundamental_anos_iniciais", quantidade_alunos: account.elementaryOneStudents },
       { codigo_segmento: "fundamental_anos_finais", quantidade_alunos: account.elementaryTwoStudents },
       { codigo_segmento: "ensino_medio", quantidade_alunos: account.highSchoolStudents },
-    ],
+    ] : [],
     contato: contactHasContent || account.contact.id ? {
       id: account.contact.id,
       nome_completo: account.contact.name,
@@ -89,10 +92,10 @@ export function buildSchoolRegistrationPayload(account: Account, network?: Netwo
       inicio_vigencia: account.contact.validFrom,
       fim_vigencia: account.contact.validTo,
     } : null,
-    vinculo_comercial: {
+    vinculo_comercial: account.territoryId && account.consultantId ? {
       territorio_comercial_id: account.territoryId,
       consultor_id: account.consultantId,
       motivo: "Atualização no cadastro da escola",
-    },
+    } : null,
   };
 }

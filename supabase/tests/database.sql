@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(133);
+select plan(134);
 
 select has_table('public', 'perfis_usuarios', 'profiles existe');
 select has_table('public', 'escolas', 'schools existe');
@@ -375,6 +375,7 @@ create temporary table dados_importacao_escolas_teste (payload jsonb, redes inte
 insert into dados_importacao_escolas_teste
 select jsonb_build_array(jsonb_build_object(
   'linha', 2, 'versao_template', '1',
+  'chave_origem_importacao', 'pgtap-escolas-base:2',
   'nome_escola', 'Escola CSV pgTAP', 'razao_social', 'Escola CSV pgTAP Ltda.', 'nome_fantasia', 'Escola CSV',
   'cnpj', '11.222.333/0001-81', 'codigo_sic', 'CSV-PGTAP-001', 'codigo_mec', 'MEC-CSV-001',
   'segmento_educacional', 'Educação Básica', 'porte', 'Médio', 'site', 'csv.test', 'situacao_cadastro', 'Cliente Ativo',
@@ -458,8 +459,8 @@ select is(
 );
 select is(
   (select public.importar_escolas_cadastro_mestre(jsonb_build_array(
-    (payload -> 0) || jsonb_build_object('linha', 3, 'cnpj', '', 'codigo_sic', 'CSV-ATOMIC-OK', 'codigo_mec', ''),
-    (payload -> 0) || jsonb_build_object('linha', 4, 'cnpj', '', 'codigo_sic', 'CSV-ATOMIC-BAD', 'codigo_mec', '', 'codigo_territorio', '')
+    (payload -> 0) || jsonb_build_object('linha', 3, 'chave_origem_importacao', 'pgtap-escolas-atomic:3', 'cnpj', '', 'codigo_sic', 'CSV-ATOMIC-OK', 'codigo_mec', ''),
+    (payload -> 0) || jsonb_build_object('linha', 4, 'chave_origem_importacao', 'pgtap-escolas-atomic:4', 'versao_template', '2', 'cnpj', '', 'codigo_sic', 'CSV-ATOMIC-BAD', 'codigo_mec', '')
   )) ->> 'sucesso' from dados_importacao_escolas_teste),
   'false',
   'uma linha inválida impede toda a gravação'
@@ -472,12 +473,25 @@ select is(
 select is(
   (select concat_ws('|', (select count(*)::integer from public.escolas where codigo_sic = 'CSV-DUPLICADO')::text,
     (public.validar_importacao_escolas_cadastro_mestre(jsonb_build_array(
-      (payload -> 0) || jsonb_build_object('linha', 5, 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', ''),
-      (payload -> 0) || jsonb_build_object('linha', 6, 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', '')
-    )) ->> 'invalidas'))
+      (payload -> 0) || jsonb_build_object('linha', 5, 'chave_origem_importacao', 'pgtap-escolas-sic:5', 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', ''),
+      (payload -> 0) || jsonb_build_object('linha', 6, 'chave_origem_importacao', 'pgtap-escolas-sic:6', 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', '')
+    )) ->> 'invalidas'),
+    (public.validar_importacao_escolas_cadastro_mestre(jsonb_build_array(
+      (payload -> 0) || jsonb_build_object('linha', 5, 'chave_origem_importacao', 'pgtap-escolas-sic:5', 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', ''),
+      (payload -> 0) || jsonb_build_object('linha', 6, 'chave_origem_importacao', 'pgtap-escolas-sic:6', 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', '')
+    )) ->> 'novas'))
    from dados_importacao_escolas_teste),
-  '0|2',
-  'identificador duplicado dentro do arquivo invalida as duas linhas'
+  '0|0|2',
+  'SIC repetido não invalida nem deduplica as linhas'
+);
+select is(
+  (select concat_ws('|', resultado ->> 'sucesso', resultado ->> 'importadas')
+   from (select public.importar_escolas_cadastro_mestre(jsonb_build_array(
+     (payload -> 0) || jsonb_build_object('linha', 5, 'chave_origem_importacao', 'pgtap-escolas-sic:5', 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', ''),
+     (payload -> 0) || jsonb_build_object('linha', 6, 'chave_origem_importacao', 'pgtap-escolas-sic:6', 'cnpj', '', 'codigo_sic', 'CSV-DUPLICADO', 'codigo_mec', '')
+   )) resultado from dados_importacao_escolas_teste) carga),
+  'true|2',
+  'as duas escolas com SIC repetido são persistidas'
 );
 select is(
   (select concat_ws('|',

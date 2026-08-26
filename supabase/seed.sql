@@ -55,7 +55,7 @@ insert into public.perfis_usuarios (
 values
   ('10000000-0000-4000-8000-000000000001', 'Matheus Silva', 'matheus.silva@crm.edu.br', '(11) 99999-1001', true, 'consultant', 'CON-MS', 'Consultor Comercial', '10000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000004', 'active', null),
   ('10000000-0000-4000-8000-000000000002', 'Ana Costa', 'ana.costa@crm.edu.br', '(11) 99999-1002', true, 'regional_manager', 'CON-AC', 'Gerente Regional', '10000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000004', 'active', null),
-  ('10000000-0000-4000-8000-000000000003', 'Rafael Lima', 'rafael.lima@crm.edu.br', '(31) 99999-1003', true, 'national_manager', 'CON-RL', 'Gerente Nacional', '10000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000004', 'active', null),
+  ('10000000-0000-4000-8000-000000000003', 'Rafael Lima', 'rafael.lima@crm.edu.br', '(31) 99999-1003', true, 'director', 'CON-RL', 'Diretoria Comercial', '10000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000004', 'active', null),
   ('10000000-0000-4000-8000-000000000004', 'Júlia Mendes', 'julia.mendes@crm.edu.br', '(21) 99999-1004', true, 'director', 'CON-JM', 'Diretora Comercial', null, null, 'active', null),
   ('10000000-0000-4000-8000-000000000005', 'Administrador CRM', 'admin@crm.edu.br', null, true, 'admin', null, null, null, null, null, null)
 on conflict (id) do update
@@ -204,7 +204,6 @@ from public.versoes_parametros_comerciais versao
 cross join (values
   ('consultant', 0.10::numeric),
   ('regional_manager', 0.20::numeric),
-  ('national_manager', 0.30::numeric),
   ('director', 0.45::numeric),
   ('admin', null::numeric)
 ) tier(codigo_papel_acesso, desconto_maximo)

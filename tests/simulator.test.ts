@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyOpportunityCoreRows, calculateSimulation, createInitialOpportunityCoreMatrix, createSeriesRows, defaultCommercialParameters, defaultSimulationForm, normalizeForm, opportunityCoreRowsFromForm, resolveEcommerce, sanitizeRows, simulationProductsBySeries, synchronizeInheritedComplementaries, synchronizeOpportunityCoreMatrix } from "../lib/simulator.ts";
+
+test("não oferece mais a alçada de Gerente Nacional", () => {
+  assert.equal(defaultCommercialParameters().approvalTiers.some(tier => String(tier.role).includes("Nacional")), false);
+});
 import { createLocalRepository, memoryStorage } from "../lib/local-repository.ts";
 import { seedAccounts, seedOpportunities } from "../lib/data.ts";
 

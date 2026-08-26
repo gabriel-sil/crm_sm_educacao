@@ -7,7 +7,6 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const roleCodes: Record<string, string> = {
   Consultor: "consultant",
   "Gerente Regional": "regional_manager",
-  "Gerente Nacional": "national_manager",
   Diretoria: "director",
   Administrador: "admin",
 };

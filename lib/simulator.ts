@@ -4,7 +4,7 @@ import type { Account, Opportunity, OpportunityCoreMatrix, OpportunityCoreRow, O
 export type SimulationSaleModel = "B2B" | "B2B2C";
 export type SimulationSegment = "Educação Infantil" | "Ensino Fundamental I" | "Ensino Fundamental II" | "Ensino Médio";
 export type CoreSegment = "Educação Infantil" | "Fundamental Anos Iniciais" | "Fundamental Anos Finais" | "Ensino Médio";
-export type SimulationRole = "Consultor" | "Gerente Regional" | "Gerente Nacional" | "Diretoria" | "Administrador";
+export type SimulationRole = "Consultor" | "Gerente Regional" | "Diretoria" | "Administrador";
 export type DiscountOrigin = "inherited" | "manual";
 
 export type SimulationSeriesRow = { id: string; segment: CoreSegment; grade: string; students: number; coreProductId: string; disciplines: number; discounts: number[]; complementaryProductIds: string[]; complementaryDiscounts: Record<string, number>; complementaryDiscountOrigins: Record<string, DiscountOrigin> };
@@ -37,7 +37,7 @@ export const asMoney = (value: number) => Math.round(value * 100) / 100;
 
 export function defaultCommercialParameters(): CommercialParameters {
   const products = Object.fromEntries(seedProducts.map(product => { const category: CommercialProductConfig["category"] = coreIds.has(product.id) ? "core" : "complementary"; const price = prices[product.id] ?? 0; return [product.id, { id: product.id, name: product.name, category, price, unitCost: asMoney(price * (category === "core" ? .52 : .36)), availableSegments: availability[product.id] ?? [], usageCurve: 1, active: product.status === "Ativo" }]; })) as Record<string, CommercialProductConfig>;
-  return { version: 1, campaignYear: 2026, products, freightBaseRate: .05, defaultEcommerceRate: .10, lossRate: 0, gaRate: .105, taxRate: 0, minimumMargin: .28, attentionMargin: .28, approvalTiers: [{ role: "Consultor", maxDiscount: .25, enabled: true }, { role: "Gerente Regional", maxDiscount: null, enabled: false }, { role: "Gerente Nacional", maxDiscount: null, enabled: false }, { role: "Diretoria", maxDiscount: null, enabled: true }] };
+  return { version: 1, campaignYear: 2026, products, freightBaseRate: .05, defaultEcommerceRate: .10, lossRate: 0, gaRate: .105, taxRate: 0, minimumMargin: .28, attentionMargin: .28, approvalTiers: [{ role: "Consultor", maxDiscount: .25, enabled: true }, { role: "Gerente Regional", maxDiscount: null, enabled: false }, { role: "Diretoria", maxDiscount: null, enabled: true }] };
 }
 
 const gradesBySegment: Record<CoreSegment, [CoreSegment, string][]> = coreGradeDefinitions.reduce((groups, item) => ({ ...groups, [item[0]]: [...(groups[item[0]] ?? []), item] }), {} as Record<CoreSegment, [CoreSegment, string][]>);

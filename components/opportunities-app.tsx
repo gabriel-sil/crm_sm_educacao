@@ -3,8 +3,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUpRight, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, Copy, Database, FileText, Hash, HeartPulse, LayoutGrid, List, LogOut, Network as NetworkIcon, Package, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, Target, Trash2, UserRound, Users, Video, X } from "lucide-react";
-import { AccessRole, Account, BusinessVertical, CommercialRegion, Consultant, Network, Opportunity, OpportunityCoreRow, OpportunityFunnel, OpportunityProduct, Proposal, Stage, Territory, UserProfileSummary, formatCurrency, formatDate, seedAccessRoles, seedAccounts, seedBusinessVerticals, seedCommercialRegions, seedConsultants, seedNetworks, seedOpportunities, seedProducts, seedTerritories, seedUserProfiles, stages } from "../lib/data";
+import { ArrowLeft, ArrowUpRight, Building2, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, Copy, Database, FileSpreadsheet, FileText, Hash, HeartPulse, LayoutGrid, List, LogOut, Network as NetworkIcon, Package, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, Target, Trash2, UserRound, Users, Video, X } from "lucide-react";
+import { AccessRole, Account, BusinessVertical, CommercialRegion, Consultant, Network, Opportunity, OpportunityCoreRow, OpportunityFunnel, OpportunityProduct, Proposal, SCHOOL_STRATEGIES, Stage, Territory, UserProfileSummary, formatCurrency, formatDate, seedAccessRoles, seedAccounts, seedBusinessVerticals, seedCommercialRegions, seedConsultants, seedNetworks, seedOpportunities, seedProducts, seedTerritories, seedUserProfiles, stages } from "../lib/data";
 import { CommercialParameters, GeneratedProposal, SimulationApproval, SimulationRecord, SimulationRole, createInitialOpportunityCoreMatrix, defaultCommercialParameters, normalizeOpportunityCoreRows, sanitizeCommercialParameters, synchronizeOpportunityCoreMatrix } from "../lib/simulator";
 import { createLocalRepository, type AsyncRepository } from "../lib/local-repository";
 import { createSimulatorRepositories, loadSimulatorDomain, saveSimulatorDomain } from "../lib/simulator-repositories";
@@ -18,8 +18,13 @@ import type { TerritoryInput } from "../lib/territory";
 import type { NetworkInput } from "../lib/network";
 import { managedUserToConsultant, type AccessRoleInput, type BusinessVerticalInput, type CommercialRegionInput, type ManagedUserInput } from "../lib/user-management";
 import type { SchoolImportResult, SchoolImportRow, SchoolImportValidation } from "../lib/school-import";
+import type { NetworkImportResult, NetworkImportRow, NetworkImportValidation } from "../lib/network-import";
+import type { OpportunityImportResult, OpportunityImportRow, OpportunityImportValidation } from "../lib/opportunity-import";
+import { appendPipelinePageItems, pipelinePageKey, type PipelinePage, type PipelinePageRequest } from "../lib/pipeline-pagination";
+import { OpportunityImportModal } from "./opportunity-import-modal";
 import { SimulatorPanel } from "./sm-simulator";
 import { CoreMatrix } from "./core-matrix";
+import type { OpportunityFormInput, OpportunityHistoryPage, OpportunityNote } from "../lib/opportunity-history";
 
 export type MasterCollection = "accounts" | "networks" | "territories";
 type SaveMasterCollection = "accounts";
@@ -31,6 +36,19 @@ type AppRepository = AsyncRepository<AppPersistedStore> & {
   saveSchool?: (account: Account, network?: Network, omitCommercialIntelligence?: boolean) => Promise<Account>;
   validateSchoolImport?: (rows: SchoolImportRow[]) => Promise<SchoolImportValidation>;
   importSchools?: (rows: SchoolImportRow[]) => Promise<{ result: SchoolImportResult; accounts: Account[] }>;
+  validateOpportunityImport?: (rows: OpportunityImportRow[]) => Promise<OpportunityImportValidation>;
+  importOpportunities?: (rows: OpportunityImportRow[], filename: string) => Promise<OpportunityImportResult>;
+  loadPipelinePage?: (request: PipelinePageRequest, accounts: Account[]) => Promise<PipelinePage<Opportunity>>;
+  loadOpportunity?: (id: string, accounts: Account[]) => Promise<Opportunity | null>;
+  loadOpportunityHistory?: (id: string, cursor?: { occurredAt: string; id: string }) => Promise<OpportunityHistoryPage>;
+  loadOpportunityNotes?: (id: string) => Promise<OpportunityNote[]>;
+  addOpportunityNote?: (id: string, content: string) => Promise<OpportunityNote>;
+  createOpportunity?: (input: OpportunityFormInput, accounts: Account[]) => Promise<Opportunity>;
+  updateOpportunity?: (id: string, input: OpportunityFormInput, accounts: Account[]) => Promise<Opportunity>;
+  saveOpportunityContext?: (opportunity: Opportunity) => Promise<void>;
+  saveMoverAnswers?: (id: string, answers: Record<string, string>) => Promise<void>;
+  validateNetworkImport?: (rows: NetworkImportRow[]) => Promise<NetworkImportValidation>;
+  importNetworks?: (rows: NetworkImportRow[]) => Promise<{ result: NetworkImportResult; networks: Network[] }>;
   inactivateSchool?: (id: string) => Promise<Account>;
   saveTerritory?: (input: TerritoryInput) => Promise<Territory>;
   saveNetwork?: (input: NetworkInput) => Promise<Network>;
@@ -96,8 +114,22 @@ const normalizeMasterData = (value?: Partial<MasterData> | null): MasterData => 
   canManageMasterData: value?.canManageMasterData ?? true,
   });
 };
-const migratePersistedStore = (legacy: unknown) => { const value = (legacy && typeof legacy === "object" ? legacy : {}) as Partial<PersistedStore>; const parameters = sanitizeCommercialParameters({ ...defaultCommercialParameters(), ...(value.parameters ?? {}), products: value.parameters?.products ?? defaultCommercialParameters().products, approvalTiers: value.parameters?.approvalTiers ?? defaultCommercialParameters().approvalTiers }); const simulations = Object.fromEntries(Object.entries(value.simulations ?? {}).map(([opportunityId, records]) => [opportunityId, (records ?? []).map(record => ({ ...record, parametersVersion: record.parametersVersion ?? parameters.version, auditStatus: record.parametersSnapshot ? "Completo" : "Parâmetros históricos indisponíveis" }))])); const approvals = (value.approvals ?? []).map(approval => ({ ...approval, events: approval.events ?? [{ type: "Solicitada" as const, author: approval.requestedBy, text: approval.justification, createdAt: approval.createdAt }, ...approval.comments.map(comment => ({ type: "Comentada" as const, author: comment.author, text: comment.text, createdAt: comment.createdAt }))] })); const generatedProposals = (value.generatedProposals ?? []).map(proposal => ({ ...proposal, publicContent: proposal.publicContent ?? { schoolName: proposal.customerSummary.schoolName, products: proposal.customerSummary.products.map(name => ({ name, segment: "A definir", quantity: 0, value: 0, discount: 0 })), negotiatedValue: proposal.customerSummary.value, years: proposal.customerSummary.years, installments: proposal.customerSummary.installments, observations: proposal.customerSummary.observations, generatedAt: proposal.createdAt } })); return { value: { opportunities: (value.opportunities ?? []).map(normalizeOpportunityFunnel), master: normalizeMasterData(value.master), moverNotes: value.moverNotes ?? {}, simulations, parameters, approvals, generatedProposals, activeRole: value.activeRole ?? "Consultor" }, backup: legacy } as { value: PersistedStore; backup: unknown }; };
-type Store = { opportunities: Opportunity[]; move: (id: string, stage: Stage, moverAnswers?: Record<string, string>) => void; add: (stage: Stage, funnel: OpportunityFunnel) => void; createBaseCopy: (sourceId: string) => string | null; saveProducts: (id: string, products: OpportunityProduct[]) => void; saveCoreMatrix: (id: string, rows: OpportunityCoreRow[]) => void; saveCommercialContext: (id: string, changes: Pick<Opportunity, "currentCompetitor" | "commercialDealType" | "contractYears" | "exitWindow">) => void; simulations: Record<string, SimulationRecord[]>; saveSimulation: (record: SimulationRecord) => void; parameters: CommercialParameters; saveParameters: (parameters: CommercialParameters) => void; approvals: SimulationApproval[]; requestApproval: (approval: SimulationApproval) => void; addApprovalComment: (id: string, comment: string) => void; decideApproval: (id: string, status: "Aprovada" | "Recusada", comment: string) => void; generatedProposals: GeneratedProposal[]; saveGeneratedProposal: (proposal: GeneratedProposal) => void; activeRole: SimulationRole; setActiveRole: (role: SimulationRole) => void; master: MasterData; saveMaster: (collection: SaveMasterCollection, record: MasterRecord) => void; saveSchool: (account: Account, network?: Network, omitCommercialIntelligence?: boolean) => Promise<void>; validateSchoolImport: (rows: SchoolImportRow[]) => Promise<SchoolImportValidation>; importSchools: (rows: SchoolImportRow[]) => Promise<SchoolImportResult>; inactivateSchool: (id: string) => Promise<void>; saveTerritory: (input: TerritoryInput) => Promise<void>; saveNetwork: (input: NetworkInput) => Promise<void>; saveManagedUser: (input: ManagedUserInput) => Promise<UserProfileSummary>; resetManagedUserPassword: (userId: string, password: string) => Promise<void>; saveAccessRole: (input: AccessRoleInput) => Promise<AccessRole>; saveBusinessVertical: (input: BusinessVerticalInput) => Promise<BusinessVertical>; saveCommercialRegion: (input: CommercialRegionInput) => Promise<CommercialRegion>; moverNotes: Record<string, string>; setMoverNote: (opportunityId: string, field: string, value: string) => void };
+const normalizeSimulationRole = (role: unknown): SimulationRole => role === "Gerente Nacional" ? "Diretoria" : role === "Gerente Regional" || role === "Diretoria" || role === "Administrador" || role === "Consultor" ? role : "Consultor";
+const migratePersistedStore = (legacy: unknown) => {
+  const value = (legacy && typeof legacy === "object" ? legacy : {}) as Partial<PersistedStore>;
+  const parameters = sanitizeCommercialParameters({ ...defaultCommercialParameters(), ...(value.parameters ?? {}), products: value.parameters?.products ?? defaultCommercialParameters().products, approvalTiers: value.parameters?.approvalTiers ?? defaultCommercialParameters().approvalTiers });
+  const simulations = Object.fromEntries(Object.entries(value.simulations ?? {}).map(([opportunityId, records]) => [opportunityId, (records ?? []).map(record => ({ ...record, parametersVersion: record.parametersVersion ?? parameters.version, auditStatus: record.parametersSnapshot ? "Completo" : "Parâmetros históricos indisponíveis" }))]));
+  const approvals = (value.approvals ?? []).map(approval => ({
+    ...approval,
+    requestedBy: normalizeSimulationRole(approval.requestedBy),
+    requiredRole: normalizeSimulationRole(approval.requiredRole),
+    comments: approval.comments.map(comment => ({ ...comment, author: normalizeSimulationRole(comment.author) })),
+    events: (approval.events ?? [{ type: "Solicitada" as const, author: approval.requestedBy, text: approval.justification, createdAt: approval.createdAt }, ...approval.comments.map(comment => ({ type: "Comentada" as const, author: comment.author, text: comment.text, createdAt: comment.createdAt }))]).map(event => ({ ...event, author: normalizeSimulationRole(event.author) })),
+  }));
+  const generatedProposals = (value.generatedProposals ?? []).map(proposal => ({ ...proposal, publicContent: proposal.publicContent ?? { schoolName: proposal.customerSummary.schoolName, products: proposal.customerSummary.products.map(name => ({ name, segment: "A definir", quantity: 0, value: 0, discount: 0 })), negotiatedValue: proposal.customerSummary.value, years: proposal.customerSummary.years, installments: proposal.customerSummary.installments, observations: proposal.customerSummary.observations, generatedAt: proposal.createdAt } }));
+  return { value: { opportunities: (value.opportunities ?? []).map(normalizeOpportunityFunnel), master: normalizeMasterData(value.master), moverNotes: value.moverNotes ?? {}, simulations, parameters, approvals, generatedProposals, activeRole: normalizeSimulationRole(value.activeRole) }, backup: legacy } as { value: PersistedStore; backup: unknown };
+};
+type Store = { opportunities: Opportunity[]; loadPipelinePage: (request: PipelinePageRequest) => Promise<PipelinePage<Opportunity>>; loadOpportunity: (id: string) => Promise<Opportunity | null>; loadOpportunityHistory: (id: string, cursor?: { occurredAt: string; id: string }) => Promise<OpportunityHistoryPage>; loadOpportunityNotes: (id: string) => Promise<OpportunityNote[]>; addOpportunityNote: (id: string, content: string) => Promise<OpportunityNote>; createOpportunity: (input: OpportunityFormInput) => Promise<Opportunity>; updateOpportunity: (id: string, input: OpportunityFormInput) => Promise<Opportunity>; move: (id: string, stage: Stage, moverAnswers?: Record<string, string>) => void; add: (stage: Stage, funnel: OpportunityFunnel) => void; createBaseCopy: (sourceId: string) => string | null; saveProducts: (id: string, products: OpportunityProduct[]) => void; saveCoreMatrix: (id: string, rows: OpportunityCoreRow[]) => void; saveCommercialContext: (id: string, changes: Pick<Opportunity, "currentCompetitor" | "commercialDealType" | "contractYears" | "exitWindow">) => void; saveMoverAnswers: (id: string, answers: Record<string, string>) => Promise<void>; simulations: Record<string, SimulationRecord[]>; saveSimulation: (record: SimulationRecord) => void; parameters: CommercialParameters; saveParameters: (parameters: CommercialParameters) => void; approvals: SimulationApproval[]; requestApproval: (approval: SimulationApproval) => void; addApprovalComment: (id: string, comment: string) => void; decideApproval: (id: string, status: "Aprovada" | "Recusada", comment: string) => void; generatedProposals: GeneratedProposal[]; saveGeneratedProposal: (proposal: GeneratedProposal) => void; activeRole: SimulationRole; setActiveRole: (role: SimulationRole) => void; master: MasterData; saveMaster: (collection: SaveMasterCollection, record: MasterRecord) => void; saveSchool: (account: Account, network?: Network, omitCommercialIntelligence?: boolean) => Promise<void>; validateSchoolImport: (rows: SchoolImportRow[]) => Promise<SchoolImportValidation>; importSchools: (rows: SchoolImportRow[]) => Promise<SchoolImportResult>; validateOpportunityImport: (rows: OpportunityImportRow[]) => Promise<OpportunityImportValidation>; importOpportunities: (rows: OpportunityImportRow[], filename: string) => Promise<OpportunityImportResult>; validateNetworkImport: (rows: NetworkImportRow[]) => Promise<NetworkImportValidation>; importNetworks: (rows: NetworkImportRow[]) => Promise<NetworkImportResult>; inactivateSchool: (id: string) => Promise<void>; saveTerritory: (input: TerritoryInput) => Promise<void>; saveNetwork: (input: NetworkInput) => Promise<void>; saveManagedUser: (input: ManagedUserInput) => Promise<UserProfileSummary>; resetManagedUserPassword: (userId: string, password: string) => Promise<void>; saveAccessRole: (input: AccessRoleInput) => Promise<AccessRole>; saveBusinessVertical: (input: BusinessVerticalInput) => Promise<BusinessVertical>; saveCommercialRegion: (input: CommercialRegionInput) => Promise<CommercialRegion>; moverNotes: Record<string, string>; setMoverNote: (opportunityId: string, field: string, value: string) => void };
 const OpportunityContext = createContext<Store | null>(null);
 export const useOpportunities = () => { const store = useContext(OpportunityContext); if (!store) throw new Error("Missing provider"); return store; };
 
@@ -106,7 +138,7 @@ type CommercialDraft = Partial<Record<CommercialField, string | string[]>>;
 type CommercialInput = { key: CommercialField; label: string; kind: "text" | "number" | "currency" | "select" | "multiselect" | "textarea"; options?: readonly string[] };
 
 const YES_NO_OPTIONS = ["Sim", "Não"] as const;
-const STRATEGY_OPTIONS = ["Antecipar Renovar", "Conquistar", "Expandir e Fidelizar", "Renovar de Imediato"] as const;
+const STRATEGY_OPTIONS = SCHOOL_STRATEGIES;
 const CONFESSION_OPTIONS = ["Católica", "Laica"] as const;
 const RELATIONSHIP_TEMPERATURE_OPTIONS = ["Bloqueador", "Frio - Transacional", "Morno - Parceiro", "Não mapeado", "Quente - Embaixador"] as const;
 const RISK_SIGNAL_OPTIONS = ["Nenhum — escola estável", "Concorrente em conversa avançada", "Troca recente de direção ou grupo controlador", "Restrição financeira da escola", "Mudança de coordenação pedagógica", "Reclamação ativa de material ou atendimento", "Queda de alunos no último ano"] as const;
@@ -137,7 +169,7 @@ function ContextAccordion({ opportunity, view, requestConfirmation }: { opportun
   const [draft, setDraft] = useState<CommercialDraft>({});
   const [openMover, setOpenMover] = useState<string[]>([]);
   const [moverDraft, setMoverDraft] = useState<Record<string, string>>({});
-  const { master, saveMaster, moverNotes, setMoverNote } = useOpportunities();
+  const { master, saveMaster, moverNotes, saveMoverAnswers } = useOpportunities();
   const school = master.accounts.find(item => item.id === opportunity.accountId);
   const network = master.networks.find(item => item.id === school?.networkId);
   const toggle = (title: string) => setOpen(items => items.includes(title) ? items.filter(item => item !== title) : [...items, title]);
@@ -151,7 +183,7 @@ function ContextAccordion({ opportunity, view, requestConfirmation }: { opportun
   const educationInputs: CommercialInput[] = [{ key: "smAdoption", label: "Adoção SM", kind: "multiselect", options: seedProducts.map(product => product.name) }];
   const intelligenceInputs: CommercialInput[] = [{ key: "strategy", label: "Estratégia", kind: "select", options: STRATEGY_OPTIONS }, { key: "ftdOpening", label: "Abertura FTD", kind: "select", options: YES_NO_OPTIONS }, { key: "aiActionPlan", label: "Mini Plano de Ação (IA)", kind: "textarea" }, { key: "healthScore", label: "Health Score", kind: "number" }, { key: "relationshipTemperature", label: "Temperatura do Relacionamento", kind: "select", options: RELATIONSHIP_TEMPERATURE_OPTIONS }, { key: "riskSignal", label: "Sinal de Risco", kind: "select", options: RISK_SIGNAL_OPTIONS }, { key: "growthPotential", label: "Potencial de Crescimento", kind: "select", options: GROWTH_POTENTIAL_OPTIONS }, { key: "isKeyAccount", label: "Grandes contas", kind: "select", options: YES_NO_OPTIONS }];
   const managementInputs: CommercialInput[] = [{ key: "portfolioType", label: "Tipo de Carteira", kind: "select", options: ["Prospecção", "Base"] }, { key: "currentNetRevenue", label: "Faturamento Atual (Líquido)", kind: "currency" }, { key: "smDirectActivation", label: "Ativação SM Direto", kind: "number" }, { key: "ecosExperience", label: "Ecos Experience", kind: "select", options: YES_NO_OPTIONS }, { key: "bettStand", label: "Bett Stand", kind: "select", options: YES_NO_OPTIONS }, { key: "bettSponsored", label: "Bett Patrocinado", kind: "select", options: YES_NO_OPTIONS }];
-  const saveMover = () => { if (!Object.keys(moverDraft).length) return; requestConfirmation({ title: "Salvar respostas do MOVER", description: "Deseja salvar as alterações feitas nas respostas do MOVER?", success: "Respostas do MOVER salvas com sucesso.", confirm: () => { Object.entries(moverDraft).forEach(([field, value]) => setMoverNote(opportunity.id, field, value)); setMoverDraft({}); }, cancel: () => setMoverDraft({}) }); };
+  const saveMover = () => { if (!Object.keys(moverDraft).length) return; requestConfirmation({ title: "Salvar respostas do MOVER", description: "Deseja salvar as alterações feitas nas respostas do MOVER?", success: "Respostas do MOVER salvas com sucesso.", confirm: () => { void saveMoverAnswers(opportunity.id, moverDraft).then(() => setMoverDraft({})); }, cancel: () => setMoverDraft({}) }); };
   const groupProps = { school, draft, setDraft, requestConfirmation, saveMaster };
   if (view === "mover") return <aside className="context-pane show-mover"><h3>Contexto da oportunidade</h3><div className="mover-editor"><div className="mover-groups">{Object.entries(MOVER_QUESTIONS).map(([title, questions]) => <section className="mover-group" key={title}><button onClick={() => toggleMover(title)} aria-expanded={openMover.includes(title)}><span>{title}</span><ChevronDown size={14} className={openMover.includes(title) ? "turned" : ""} /></button>{openMover.includes(title) && <div className="mover-fields">{questions.map((question, index) => { const field = `${title}-${index}`; const value = moverDraft[field] ?? moverNotes[`${opportunity.id}:${field}`] ?? ""; return <label key={field}><span>{question}</span><textarea value={value} onChange={event => setMoverDraft(current => ({ ...current, [field]: event.target.value }))} placeholder="Registre a resposta ou os próximos pontos a validar..." /></label>; })}</div>}</section>)}</div><footer className="mover-actions"><button className="secondary-button" onClick={() => setMoverDraft({})} disabled={!Object.keys(moverDraft).length}>Cancelar</button><button className="dark-button" onClick={saveMover} disabled={!Object.keys(moverDraft).length}>Salvar alterações</button></footer></div></aside>;
   return <aside className="context-pane show-data"><h3>Contexto da oportunidade</h3><CommercialContextGroup title="Dados da escola" fields={schoolFields} inputs={schoolInputs} open={open.includes("Dados da escola")} toggle={() => toggle("Dados da escola")} {...groupProps} /><ContextGroup title="Endereço e Localização" fields={locationFields} open={open.includes("Endereço e Localização")} toggle={() => toggle("Endereço e Localização")} /><CommercialContextGroup title="Dados Educacionais" fields={educationFields} inputs={educationInputs} open={open.includes("Dados Educacionais")} toggle={() => toggle("Dados Educacionais")} {...groupProps} /><CommercialContextGroup title="Inteligência Comercial" fields={intelligenceFields} inputs={intelligenceInputs} open={open.includes("Inteligência Comercial")} toggle={() => toggle("Inteligência Comercial")} {...groupProps} /><CommercialContextGroup title="Gestão Comercial" fields={managementFields} inputs={managementInputs} open={open.includes("Gestão Comercial")} toggle={() => toggle("Gestão Comercial")} {...groupProps} /></aside>;
@@ -266,7 +298,11 @@ export function OpportunityProvider({ children }: { children: React.ReactNode })
   const move = (id: string, stage: Stage, moverAnswers?: Record<string, string>) => {
     const previousStage = opportunities.find(item => item.id === id)?.stage;
     setOpportunities(items => items.map(item => item.id === id ? { ...item, stage, updatedAt: new Date().toISOString() } : item));
-    void workflowGateway.current.transition(id, stage, moverAnswers).catch(error => {
+    const persist = async () => {
+      await workflowGateway.current.transition(id, stage, moverAnswers);
+      if (moverAnswers && Object.keys(moverAnswers).length) setMoverNotes(current => ({ ...current, ...Object.fromEntries(Object.entries(moverAnswers).map(([field, value]) => [`${id}:${field}`, value])) }));
+    };
+    void persist().catch(error => {
       if (previousStage) {
         setOpportunities(items => items.map(item => item.id === id && item.stage === stage
           ? { ...item, stage: previousStage, updatedAt: new Date().toISOString() }
@@ -274,6 +310,55 @@ export function OpportunityProvider({ children }: { children: React.ReactNode })
       }
       warnRepositoryFailure("A transição não foi persistida no Supabase.", error, "transição da oportunidade");
     });
+  };
+  const loadPipelinePage = async (request: PipelinePageRequest): Promise<PipelinePage<Opportunity>> => {
+    const repository = appRepository.current;
+    const remote = repository.loadPipelinePage;
+    if (remote) {
+      return remote(request, master.accounts);
+    }
+    const source = opportunities
+      .filter(item => item.funnel === request.funnel && (!request.stage || item.stage === request.stage))
+      .filter(item => !request.query || `${item.schoolName} ${item.number} ${item.description}`.toLocaleLowerCase("pt-BR").includes(request.query.toLocaleLowerCase("pt-BR")))
+      .filter(item => !request.consultantId || item.consultantId === request.consultantId)
+      .filter(item => !request.territoryId || item.territoryId === request.territoryId)
+      .sort((left, right) => `${right.createdAt}:${right.id}`.localeCompare(`${left.createdAt}:${left.id}`));
+    const start = request.cursor ? source.findIndex(item => item.id === request.cursor?.id) + 1 : 0;
+    const items = source.slice(Math.max(start, 0), Math.max(start, 0) + request.limit);
+    const last = items.at(-1);
+    return { items, total: source.length, hasMore: start + items.length < source.length, nextCursor: last ? { createdAt: last.createdAt, id: last.id } : undefined };
+  };
+  const loadOpportunity = async (id: string) => {
+    const repository = appRepository.current;
+    const remote = repository.loadOpportunity;
+    if (remote) {
+      const opportunity = await remote(id, master.accounts);
+      if (opportunity) setOpportunities(current => [opportunity, ...current.filter(item => item.id !== opportunity.id)]);
+      return opportunity;
+    }
+    return opportunities.find(item => item.id === id) ?? null;
+  };
+  const loadOpportunityHistory = (id: string, cursor?: { occurredAt: string; id: string }) => appRepository.current.loadOpportunityHistory
+    ? appRepository.current.loadOpportunityHistory(id, cursor)
+    : Promise.resolve({ items: [], total: 0, hasMore: false });
+  const loadOpportunityNotes = (id: string) => appRepository.current.loadOpportunityNotes
+    ? appRepository.current.loadOpportunityNotes(id)
+    : Promise.resolve([]);
+  const addOpportunityNote = async (id: string, content: string) => {
+    if (!appRepository.current.addOpportunityNote) throw new Error("Notas reais exigem conexão com o Supabase.");
+    return appRepository.current.addOpportunityNote(id, content);
+  };
+  const createOpportunity = async (input: OpportunityFormInput) => {
+    if (!appRepository.current.createOpportunity) throw new Error("O cadastro real exige conexão com o Supabase.");
+    const created = await appRepository.current.createOpportunity(input, master.accounts);
+    setOpportunities(current => [created, ...current.filter(item => item.id !== created.id)]);
+    return created;
+  };
+  const updateOpportunity = async (id: string, input: OpportunityFormInput) => {
+    if (!appRepository.current.updateOpportunity) throw new Error("A edição real exige conexão com o Supabase.");
+    const updated = await appRepository.current.updateOpportunity(id, input, master.accounts);
+    setOpportunities(current => current.map(item => item.id === id ? updated : item));
+    return updated;
   };
   const saveProducts = (id: string, products: OpportunityProduct[]) => setOpportunities(items => items.map(item => item.id === id ? { ...item, products, updatedAt: new Date().toISOString() } : item));
   const commitCoreMatrix = (id: string, rows: OpportunityCoreRow[], records: SimulationRecord[]) => {
@@ -293,7 +378,16 @@ export function OpportunityProvider({ children }: { children: React.ReactNode })
       warnRepositoryFailure("A Matriz de Core não foi persistida no Supabase.", error, "Matriz de Core");
     });
   };
-  const saveCommercialContext = (id: string, changes: Pick<Opportunity, "currentCompetitor" | "commercialDealType" | "contractYears" | "exitWindow">) => setOpportunities(items => items.map(item => item.id === id ? { ...item, ...changes, updatedAt: new Date().toISOString() } : item));
+  const saveCommercialContext = (id: string, changes: Pick<Opportunity, "currentCompetitor" | "commercialDealType" | "contractYears" | "exitWindow">) => setOpportunities(items => items.map(item => {
+    if (item.id !== id) return item;
+    const updated = { ...item, ...changes, updatedAt: new Date().toISOString() };
+    void appRepository.current.saveOpportunityContext?.(updated).catch(error => warnRepositoryFailure("O contexto não foi persistido no Supabase.", error, "contexto da oportunidade"));
+    return updated;
+  }));
+  const saveMoverAnswers = async (id: string, answers: Record<string, string>) => {
+    if (appRepository.current.saveMoverAnswers) await appRepository.current.saveMoverAnswers(id, answers);
+    setMoverNotes(current => ({ ...current, ...Object.fromEntries(Object.entries(answers).map(([field, value]) => [`${id}:${field}`, value])) }));
+  };
   const saveSimulation = (record: SimulationRecord) => {
     setSimulations(current => {
       const records = current[record.opportunityId] ?? [];
@@ -389,8 +483,42 @@ export function OpportunityProvider({ children }: { children: React.ReactNode })
         const consultant = master.consultants.find(item => item.profileId === account.consultantId || item.id === account.consultantId);
         return { ...account, commercialVertical: territory?.vertical ?? "", manager: consultant?.manager ?? "" };
       });
-      setMaster(current => ({ ...current, accounts }));
+      setMaster(current => {
+        const importedIds = new Set(accounts.map(account => account.id));
+        return { ...current, accounts: [...accounts, ...current.accounts.filter(account => !importedIds.has(account.id))] };
+      });
     }
+    return response.result;
+  };
+  const validateOpportunityImport = async (rows: OpportunityImportRow[]) => {
+    const repository = appRepository.current;
+    if (!repository.validateOpportunityImport) throw new Error("A importação de oportunidades exige conexão com o Supabase.");
+    return repository.validateOpportunityImport(rows);
+  };
+  const importOpportunities = async (rows: OpportunityImportRow[], filename: string) => {
+    const repository = appRepository.current;
+    if (!repository.importOpportunities) throw new Error("A importação de oportunidades exige conexão com o Supabase.");
+    const result = await repository.importOpportunities(rows, filename);
+    if (result.sucesso) {
+      const refreshed = await repository.load();
+      if (refreshed) {
+        setOpportunities(refreshed.opportunities);
+        setMaster(normalizeMasterData(refreshed.master));
+        setMoverNotes(refreshed.moverNotes);
+      }
+    }
+    return result;
+  };
+  const validateNetworkImport = async (rows: NetworkImportRow[]) => {
+    const repository = appRepository.current;
+    if (!repository.validateNetworkImport) throw new Error("A importação de redes exige conexão com o Supabase.");
+    return repository.validateNetworkImport(rows);
+  };
+  const importNetworks = async (rows: NetworkImportRow[]) => {
+    const repository = appRepository.current;
+    if (!repository.importNetworks) throw new Error("A importação de redes exige conexão com o Supabase.");
+    const response = await repository.importNetworks(rows);
+    if (response.result.sucesso) setMaster(current => ({ ...current, networks: response.networks }));
     return response.result;
   };
   const inactivateSchool = async (id: string) => {
@@ -504,7 +632,7 @@ export function OpportunityProvider({ children }: { children: React.ReactNode })
   const content = loginPage || initialization.status === "ready"
     ? children
     : <CrmInitializationScreen state={initialization} />;
-  return <OpportunityContext.Provider value={{ opportunities, move, add, createBaseCopy, saveProducts, saveCoreMatrix, saveCommercialContext, simulations, saveSimulation, parameters, saveParameters: value => { const sanitized = sanitizeCommercialParameters(value); setParameters(sanitized); workflowGateway.current.publishParameters(sanitized); }, approvals, requestApproval, addApprovalComment, decideApproval, generatedProposals, saveGeneratedProposal, activeRole, setActiveRole, master, saveMaster, saveSchool, validateSchoolImport, importSchools, inactivateSchool, saveTerritory, saveNetwork, saveManagedUser, resetManagedUserPassword, saveAccessRole, saveBusinessVertical, saveCommercialRegion, moverNotes, setMoverNote }}>{content}</OpportunityContext.Provider>;
+  return <OpportunityContext.Provider value={{ opportunities, loadPipelinePage, loadOpportunity, loadOpportunityHistory, loadOpportunityNotes, addOpportunityNote, createOpportunity, updateOpportunity, move, add, createBaseCopy, saveProducts, saveCoreMatrix, saveCommercialContext, saveMoverAnswers, simulations, saveSimulation, parameters, saveParameters: value => { const sanitized = sanitizeCommercialParameters(value); setParameters(sanitized); workflowGateway.current.publishParameters(sanitized); }, approvals, requestApproval, addApprovalComment, decideApproval, generatedProposals, saveGeneratedProposal, activeRole, setActiveRole, master, saveMaster, saveSchool, validateSchoolImport, importSchools, validateOpportunityImport, importOpportunities, validateNetworkImport, importNetworks, inactivateSchool, saveTerritory, saveNetwork, saveManagedUser, resetManagedUserPassword, saveAccessRole, saveBusinessVertical, saveCommercialRegion, moverNotes, setMoverNote }}>{content}</OpportunityContext.Provider>;
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -580,10 +708,10 @@ function OpportunityCard({ opportunity, dragging, onDragStart, onDragEnd, routeB
   </article>;
 }
 
-function OpportunityList({ opportunities, routeBase }: { opportunities: Opportunity[]; routeBase: string }) {
+function OpportunityList({ opportunities, routeBase, hasMore, loading, onScroll }: { opportunities: Opportunity[]; routeBase: string; hasMore: boolean; loading: boolean; onScroll: React.UIEventHandler<HTMLElement> }) {
   const router = useRouter(); const { master } = useOpportunities();
-  if (!opportunities.length) return <section className="opportunity-list-view"><div className="empty-column">Nenhuma oportunidade encontrada.</div></section>;
-  return <section className="opportunity-list-view"><div className="opportunity-list-wrap"><div className="opportunity-list-row opportunity-list-header"><span>Escola</span><span>Código SIC</span><span>Alunos</span><span>Health Score</span><span>É rede?</span><span>Etapa</span><span>Consultor responsável</span><span>Última atualização</span><span /></div>{opportunities.map(opportunity => { const stage = stages.find(item => item.key === opportunity.stage)!; const school = master.accounts.find(item => item.id === opportunity.accountId); const isNetwork = (school?.networkType ?? "Independente") !== "Independente"; return <button className="opportunity-list-row" key={opportunity.id} onClick={() => router.push(`${routeBase}/${opportunity.id}`)}><span className="opportunity-list-school"><b>{school?.schoolName ?? opportunity.schoolName}</b></span><span>{school?.sic ?? "Não informado"}</span><span>{school?.totalStudents ?? opportunity.totalStudents}</span><span>{school?.commercialScore ?? opportunity.accountScore}%</span><span>{isNetwork ? "Sim" : "Não"}</span><span><i className="list-stage" style={{ "--stage": stage.color } as React.CSSProperties}>{stage.label}</i></span><span>{opportunity.owner.name}</span><span>{formatDate(opportunity.updatedAt, true)}</span><span className="list-open" aria-label="Abrir oportunidade"><ArrowUpRight size={16} /></span></button>; })}</div></section>;
+  if (!opportunities.length && !loading) return <section className="opportunity-list-view"><div className="empty-column">Nenhuma oportunidade encontrada.</div></section>;
+  return <section className="opportunity-list-view" onScroll={onScroll}><div className="opportunity-list-wrap"><div className="opportunity-list-row opportunity-list-header"><span>Escola</span><span>Código SIC</span><span>Alunos</span><span>Health Score</span><span>É rede?</span><span>Etapa</span><span>Consultor responsável</span><span>Última atualização</span><span /></div>{opportunities.map(opportunity => { const stage = stages.find(item => item.key === opportunity.stage)!; const school = master.accounts.find(item => item.id === opportunity.accountId); const isNetwork = (school?.networkType ?? "Independente") !== "Independente"; return <button className="opportunity-list-row" key={opportunity.id} onClick={() => router.push(`${routeBase}/${opportunity.id}`)}><span className="opportunity-list-school"><b>{school?.schoolName ?? opportunity.schoolName}</b></span><span>{school?.sic ?? "Não informado"}</span><span>{school?.totalStudents ?? opportunity.totalStudents}</span><span>{school?.commercialScore ?? opportunity.accountScore}%</span><span>{isNetwork ? "Sim" : "Não"}</span><span><i className="list-stage" style={{ "--stage": stage.color } as React.CSSProperties}>{stage.label}</i></span><span>{opportunity.owner.name}</span><span>{formatDate(opportunity.updatedAt, true)}</span><span className="list-open" aria-label="Abrir oportunidade"><ArrowUpRight size={16} /></span></button>; })}{loading && <div className="pipeline-page-loader">Carregando oportunidades…</div>}{!loading && hasMore && <div className="pipeline-page-loader">Role para carregar mais</div>}</div></section>;
 }
 
 type PipelineFilters = { stage: Stage | ""; consultant: string; territory: string };
@@ -636,12 +764,72 @@ function createStageChangeConfirmation(opportunity: Opportunity, destination: St
   return { title: "Confirmar mudança de fase", description: `Deseja mover esta oportunidade para “${destinationLabel}”?`, success: `Oportunidade movida para ${destinationLabel}.`, confirm: () => move(opportunity.id, destination) };
 }
 
+function OpportunityFormModal({ funnel, opportunity, close, saved }: { funnel: OpportunityFunnel; opportunity?: Opportunity; close: () => void; saved: (opportunity: Opportunity) => void }) {
+  const { master, createOpportunity, updateOpportunity } = useOpportunities();
+  const [form, setForm] = useState<OpportunityFormInput>({ funnel, accountId: opportunity?.accountId ?? "", territoryId: opportunity?.territoryId ?? "", consultantId: opportunity?.consultantId ?? "", type: opportunity?.type ?? "Nova Venda", title: opportunity?.description ?? "", description: opportunity?.executiveSummary ?? "", value: opportunity?.value ?? 0, nextMeetingAt: opportunity?.nextMeeting ? opportunity.nextMeeting.slice(0, 16) : "", expectedCloseAt: opportunity?.expectedCloseAt ? opportunity.expectedCloseAt.slice(0, 16) : "" });
+  const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [currentUserId, setCurrentUserId] = useState("");
+  const set = <K extends keyof OpportunityFormInput>(key: K, value: OpportunityFormInput[K]) => setForm(current => ({ ...current, [key]: value }));
+  const currentProfile = master.userProfiles.find(profile => profile.id === currentUserId); const roleCode = currentProfile?.accessRoleCode ?? "";
+  useEffect(() => { let alive = true; void getSupabaseBrowserClient()?.auth.getUser().then(({ data }) => { if (alive) setCurrentUserId(data.user?.id ?? ""); }); return () => { alive = false; }; }, []);
+  useEffect(() => { if (opportunity || !currentProfile) return; if (roleCode === "consultant") setForm(current => ({ ...current, territoryId: currentProfile.territoryId, consultantId: currentProfile.id })); else if (roleCode === "regional_manager") setForm(current => ({ ...current, territoryId: currentProfile.territoryId })); }, [currentProfile?.id, roleCode, opportunity]);
+  const availableOwners = master.consultants.filter(item => item.status === "Ativo" && (roleCode === "consultant" ? item.profileId === currentUserId : roleCode === "regional_manager" ? item.accessRoleCode === "consultant" && item.territoryId === currentProfile?.territoryId : true));
+  const submit = async () => { if (!form.accountId || !form.territoryId || !form.consultantId || !form.title.trim() || form.value < 0) { setError("Preencha escola, território, responsável, título, tipo e um valor válido."); return; } setSaving(true); setError(""); try { saved(opportunity ? await updateOpportunity(opportunity.id, form) : await createOpportunity(form)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Não foi possível salvar a oportunidade."); } finally { setSaving(false); } };
+  return <div className="modal-backdrop form-backdrop" onMouseDown={close}><section className="step-modal opportunity-form-modal" role="dialog" aria-modal="true" aria-labelledby="opportunity-form-title" onMouseDown={event => event.stopPropagation()}><header><div><span className="mover-transition-eyebrow">OPORTUNIDADE</span><h2 id="opportunity-form-title">{opportunity ? "Editar oportunidade" : "Nova oportunidade"}</h2><p>{opportunity ? "Atualize os dados comerciais. Fase e probabilidade continuam controladas pelo pipeline." : "A nova oportunidade será criada sempre na fase “Não iniciada”."}</p></div><button onClick={close} aria-label="Fechar"><X size={19} /></button></header><div className="step-form-content"><div className="form-grid"><label className="form-field">Escola<select value={form.accountId} disabled={Boolean(opportunity && roleCode !== "admin")} onChange={event => set("accountId", event.target.value)}><option value="">Selecione</option>{master.accounts.filter(account => !account.archivedAt).map(account => <option value={account.id} key={account.id}>{account.schoolName}</option>)}</select></label><label className="form-field">Território<select value={form.territoryId} disabled={roleCode === "consultant" || roleCode === "regional_manager"} onChange={event => { set("territoryId", event.target.value); set("consultantId", ""); }}><option value="">Selecione</option>{master.territories.map(territory => <option value={territory.id} key={territory.id}>{territory.code} — {territory.name}</option>)}</select></label><label className="form-field">Responsável<select value={form.consultantId} disabled={roleCode === "consultant"} onChange={event => set("consultantId", event.target.value)}><option value="">Selecione</option>{availableOwners.map(owner => <option value={owner.profileId} key={owner.profileId}>{owner.name}</option>)}</select></label><label className="form-field">Tipo<select value={form.type} onChange={event => set("type", event.target.value as Opportunity["type"])}>{["Nova Venda","Renovação","Expansão","Cross Sell"].map(type => <option key={type}>{type}</option>)}</select></label><label className="form-field opportunity-form-wide">Título<input value={form.title} onChange={event => set("title", event.target.value)} placeholder="Ex.: Nova Venda — Sistema de Ensino" /></label><label className="form-field">Valor<input type="number" min="0" step="0.01" value={form.value} onChange={event => set("value", Number(event.target.value))} /></label><label className="form-field">Próxima reunião<input type="datetime-local" value={form.nextMeetingAt} onChange={event => set("nextMeetingAt", event.target.value)} /></label><label className="form-field">Previsão de fechamento<input type="datetime-local" value={form.expectedCloseAt} onChange={event => set("expectedCloseAt", event.target.value)} /></label><label className="form-field opportunity-form-wide">Descrição<textarea value={form.description} onChange={event => set("description", event.target.value)} placeholder="Contexto inicial da oportunidade" /></label></div></div>{error && <p className="form-error" role="alert">{error}</p>}<footer><span /><div><button className="secondary-button" onClick={close}>Cancelar</button><button className="dark-button" disabled={saving} onClick={() => void submit()}>{saving ? "Salvando…" : "Salvar oportunidade"}</button></div></footer></section></div>;
+}
+
 export function PipelineBoard({ routeBase = "/oportunidades", pageTitle = "Oportunidades" }: { routeBase?: string; pageTitle?: string }) {
-  const { opportunities, move, add, master, simulations } = useOpportunities(); const [query, setQuery] = useState(""); const [view, setView] = useState<"kanban" | "lista">("kanban"); const [dragged, setDragged] = useState<string | null>(null); const [over, setOver] = useState<Stage | null>(null); const [filtersOpen, setFiltersOpen] = useState(false); const [filters, setFilters] = useState<PipelineFilters>(emptyPipelineFilters); const [draftFilters, setDraftFilters] = useState<PipelineFilters>(emptyPipelineFilters); const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null); const [pendingMover, setPendingMover] = useState<PendingMoverTransition | null>(null); const [successMessage, setSuccessMessage] = useState(""); const stageError = useStageErrorNotification();
-  const normalizedQuery = query.trim().toLowerCase();
+  const { loadPipelinePage, move, master, simulations } = useOpportunities(); const [query, setQuery] = useState(""); const [view, setView] = useState<"kanban" | "lista">("kanban"); const [dragged, setDragged] = useState<string | null>(null); const [over, setOver] = useState<Stage | null>(null); const [filtersOpen, setFiltersOpen] = useState(false); const [filters, setFilters] = useState<PipelineFilters>(emptyPipelineFilters); const [draftFilters, setDraftFilters] = useState<PipelineFilters>(emptyPipelineFilters); const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null); const [pendingMover, setPendingMover] = useState<PendingMoverTransition | null>(null); const [successMessage, setSuccessMessage] = useState(""); const [importOpen, setImportOpen] = useState(false); const [createOpen, setCreateOpen] = useState(false); const [pipelineError, setPipelineError] = useState(""); const [kanbanPages, setKanbanPages] = useState<Record<string, PipelinePage<Opportunity> & { loading: boolean }>>({}); const [listPage, setListPage] = useState<PipelinePage<Opportunity> & { loading: boolean }>({ items: [], total: 0, hasMore: false, loading: false }); const [kanbanCacheKey, setKanbanCacheKey] = useState(""); const [listCacheKey, setListCacheKey] = useState(""); const kanbanRequest = useRef(0); const listRequest = useRef(0); const stageError = useStageErrorNotification();
   const isProspecting = routeBase === "/prospeccao-leads";
   const funnel: OpportunityFunnel = isProspecting ? "prospeccao" : "base";
-  const shown = opportunities.filter(item => item.funnel === funnel && (!normalizedQuery || `${item.company} ${item.schoolName}`.toLowerCase().includes(normalizedQuery)) && (!filters.stage || item.stage === filters.stage) && (!filters.consultant || item.consultantId === filters.consultant) && (!filters.territory || item.territoryId === filters.territory));
+  const requestBase = { funnel, query, consultantId: filters.consultant || undefined, territoryId: filters.territory || undefined } satisfies Omit<PipelinePageRequest, "stage" | "cursor" | "limit">;
+  const requestKey = pipelinePageKey({ ...requestBase, stage: filters.stage || undefined });
+  const refreshPipeline = () => { setPipelineError(""); setKanbanCacheKey(""); setListCacheKey(""); };
+  const loadMoreKanban = async (stage: Stage) => {
+    const current = kanbanPages[stage];
+    if (!current || current.loading || !current.hasMore) return;
+    setKanbanPages(pages => ({ ...pages, [stage]: { ...pages[stage]!, loading: true } }));
+    try {
+      const next = await loadPipelinePage({ ...requestBase, stage, cursor: current.nextCursor, limit: 10 });
+      setKanbanPages(pages => ({ ...pages, [stage]: { ...next, items: appendPipelinePageItems(pages[stage]?.items ?? [], next.items), loading: false } }));
+    } catch {
+      setPipelineError("Não foi possível carregar mais oportunidades. Verifique seu acesso e tente novamente.");
+      setKanbanPages(pages => pages[stage] ? { ...pages, [stage]: { ...pages[stage], loading: false } } : pages);
+    }
+  };
+  const loadMoreList = async () => {
+    if (listPage.loading || !listPage.hasMore) return;
+    setListPage(page => ({ ...page, loading: true }));
+    try {
+      const next = await loadPipelinePage({ ...requestBase, stage: filters.stage || undefined, cursor: listPage.nextCursor, limit: 50 });
+      setListPage(page => ({ ...next, items: appendPipelinePageItems(page.items, next.items), loading: false }));
+    } catch {
+      setPipelineError("Não foi possível carregar mais oportunidades. Verifique seu acesso e tente novamente.");
+      setListPage(page => ({ ...page, loading: false }));
+    }
+  };
+  useEffect(() => {
+    if (view !== "kanban" || kanbanCacheKey === requestKey) return;
+    const generation = ++kanbanRequest.current; const targetStages = filters.stage ? stages.filter(stage => stage.key === filters.stage) : stages;
+    const timer = window.setTimeout(() => {
+      setPipelineError(""); setKanbanPages(Object.fromEntries(targetStages.map(stage => [stage.key, { items: [], total: 0, hasMore: false, loading: true }])));
+      void Promise.all(targetStages.map(async stage => [stage.key, await loadPipelinePage({ ...requestBase, stage: stage.key, limit: 10 })] as const)).then(results => {
+        if (generation !== kanbanRequest.current) return;
+        setKanbanPages(Object.fromEntries(results.map(([stage, page]) => [stage, { ...page, loading: false }]))); setKanbanCacheKey(requestKey);
+      }).catch(() => { if (generation === kanbanRequest.current) { setPipelineError("Não foi possível carregar as oportunidades. Verifique seu acesso e tente novamente."); setKanbanPages(pages => Object.fromEntries(Object.entries(pages).map(([stage, page]) => [stage, { ...page, loading: false }]))); } });
+    }, query.trim() ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [view, requestKey, kanbanCacheKey]);
+  useEffect(() => {
+    if (view !== "lista" || listCacheKey === requestKey) return;
+    const generation = ++listRequest.current;
+    const timer = window.setTimeout(() => {
+      setPipelineError(""); setListPage({ items: [], total: 0, hasMore: false, loading: true });
+      void loadPipelinePage({ ...requestBase, stage: filters.stage || undefined, limit: 50 }).then(page => {
+        if (generation === listRequest.current) { setListPage({ ...page, loading: false }); setListCacheKey(requestKey); }
+      }).catch(() => { if (generation === listRequest.current) { setPipelineError("Não foi possível carregar as oportunidades. Verifique seu acesso e tente novamente."); setListPage(page => ({ ...page, loading: false })); } });
+    }, query.trim() ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [view, requestKey, listCacheKey]);
   const hasFilters = Boolean(filters.stage || filters.consultant || filters.territory); const openFilters = () => { setDraftFilters(filters); setFiltersOpen(true); }; const updateDraft = <K extends keyof PipelineFilters>(key: K, value: PipelineFilters[K]) => setDraftFilters(current => ({ ...current, [key]: value })); const applyFilters = () => { setFilters(draftFilters); setFiltersOpen(false); }; const clearFilters = () => { const empty = emptyPipelineFilters(); setFilters(empty); setDraftFilters(empty); };
   const announce = (message: string) => { setSuccessMessage(message); window.setTimeout(() => setSuccessMessage(""), 3600); };
   const requestStageMove = (opportunity: Opportunity, destination: Stage) => {
@@ -649,18 +837,19 @@ export function PipelineBoard({ routeBase = "/oportunidades", pageTitle = "Oport
       dispatchProspectingStageMove(opportunity, destination, simulations[opportunity.id] ?? [], {
         blocked: stageError.show,
         mover: sections => setPendingMover({ opportunity, destination, sections }),
-        confirmation: () => setConfirmation(createStageChangeConfirmation(opportunity, destination, move)),
+        confirmation: () => setConfirmation({ ...createStageChangeConfirmation(opportunity, destination, move), confirm: () => { move(opportunity.id, destination); refreshPipeline(); } }),
       });
       return;
     }
-    if (destination !== opportunity.stage) move(opportunity.id, destination);
+    if (destination !== opportunity.stage) { move(opportunity.id, destination); refreshPipeline(); }
   };
   const closeConfirmation = () => { confirmation?.cancel?.(); setConfirmation(null); };
   const confirmAction = () => { if (!confirmation) return; confirmation.confirm(); announce(confirmation.success); setConfirmation(null); };
-  const completeMoverTransition = (answers: Record<string, string>) => { if (!pendingMover) return; const destinationLabel = stages.find(item => item.key === pendingMover.destination)?.label ?? pendingMover.destination; move(pendingMover.opportunity.id, pendingMover.destination, answers); setPendingMover(null); announce(`Oportunidade movida para ${destinationLabel}.`); };
-  return <Shell><section className={`pipeline-page ${filtersOpen ? "filters-open" : ""}`}><header className="pipeline-header"><div className="pipeline-topline"><div className="pipeline-heading"><h1>{pageTitle}</h1><p>Pipeline comercial · Q2 2026</p></div><div className="header-actions pipeline-actions"><label className="search"><Search size={15} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar oportunidades..." /></label><div className="filter-control"><button className={`secondary-button filter-button ${hasFilters ? "has-filters" : ""}`} onClick={openFilters} aria-expanded={filtersOpen}><SlidersHorizontal size={15} /> Filtros{hasFilters && <i />}</button></div><div className="view-toggle" aria-label="Visualização atual"><button className={view === "kanban" ? "active" : ""} onClick={() => setView("kanban")} aria-label="Visualização Kanban" aria-pressed={view === "kanban"}><LayoutGrid size={15} /></button><button className={view === "lista" ? "active" : ""} onClick={() => setView("lista")} aria-label="Visualização em lista" aria-pressed={view === "lista"}><List size={15} /></button></div><button className="dark-button" onClick={() => add("proposta", funnel)}><Plus size={15} /> Nova oportunidade</button></div></div></header>
-    {view === "kanban" ? <section className="kanban">{stages.map(stage => { const items = shown.filter(x => x.stage === stage.key); return <div className={`kanban-column ${over === stage.key ? "drop-target" : ""}`} key={stage.key} onDragOver={e => { e.preventDefault(); setOver(stage.key); }} onDragLeave={e => { if (e.currentTarget === e.target) setOver(null); }} onDrop={() => { const opportunity = opportunities.find(item => item.id === dragged); if (opportunity) requestStageMove(opportunity, stage.key); setDragged(null); setOver(null); }}><div className="column-head"><div><i style={{ background: stage.color }} /><b>{stage.label}</b></div><em>{items.length}</em></div><div className="cards">{items.length ? items.map(item => <OpportunityCard key={item.id} opportunity={item} routeBase={routeBase} dragging={dragged === item.id} onDragStart={() => setDragged(item.id)} onDragEnd={() => { setDragged(null); setOver(null); }} />) : <div className="empty-column">{over === stage.key ? "Solte aqui" : "Sem oportunidades"}</div>}</div></div>; })}</section> : <OpportunityList opportunities={shown} routeBase={routeBase} />}
-  </section>{filtersOpen && <FilterDrawer filters={draftFilters} master={master} update={updateDraft} apply={applyFilters} clear={clearFilters} close={() => setFiltersOpen(false)} />}{confirmation && <ConfirmationModal request={confirmation} close={closeConfirmation} confirm={confirmAction} />}{pendingMover && <MoverTransitionModal key={`${pendingMover.opportunity.id}:${pendingMover.destination}`} transition={pendingMover} close={() => setPendingMover(null)} confirm={completeMoverTransition} />}{stageError.notification && <NotificationToast key={stageError.notification.id} variant="error" message={stageError.notification.message} onClose={stageError.close} />}{successMessage && <NotificationToast variant="success" message={successMessage} onClose={() => setSuccessMessage("")} />}</Shell>;
+  const completeMoverTransition = (answers: Record<string, string>) => { if (!pendingMover) return; const destinationLabel = stages.find(item => item.key === pendingMover.destination)?.label ?? pendingMover.destination; move(pendingMover.opportunity.id, pendingMover.destination, answers); refreshPipeline(); setPendingMover(null); announce(`Oportunidade movida para ${destinationLabel}.`); };
+  return <Shell><section className={`pipeline-page ${filtersOpen ? "filters-open" : ""}`}><header className="pipeline-header"><div className="pipeline-topline"><div className="pipeline-heading"><h1>{pageTitle}</h1><p>Pipeline comercial · Q2 2026</p></div><div className="header-actions pipeline-actions"><label className="search"><Search size={15} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar oportunidades..." /></label><div className="filter-control"><button className={`secondary-button filter-button ${hasFilters ? "has-filters" : ""}`} onClick={openFilters} aria-expanded={filtersOpen}><SlidersHorizontal size={15} /> Filtros{hasFilters && <i />}</button></div><div className="view-toggle" aria-label="Visualização atual"><button className={view === "kanban" ? "active" : ""} onClick={() => setView("kanban")} aria-label="Visualização Kanban" aria-pressed={view === "kanban"}><LayoutGrid size={15} /></button><button className={view === "lista" ? "active" : ""} onClick={() => setView("lista")} aria-label="Visualização em lista" aria-pressed={view === "lista"}><List size={15} /></button></div>{master.canManageMasterData && <button className="secondary-button" onClick={() => setImportOpen(true)}><FileSpreadsheet size={15} /> Importar oportunidades</button>}<button className="dark-button" onClick={() => setCreateOpen(true)}><Plus size={15} /> Nova oportunidade</button></div></div></header>
+    {pipelineError && <div className="pipeline-load-error" role="alert"><span>{pipelineError}</span><button className="secondary-button" onClick={refreshPipeline}><RefreshCw size={14} /> Tentar novamente</button></div>}
+    {view === "kanban" ? <section className="kanban">{stages.map(stage => { const page = kanbanPages[stage.key] ?? { items: [], total: 0, hasMore: false, loading: false }; const isStageFiltered = Boolean(filters.stage && filters.stage !== stage.key); return <div className={`kanban-column ${over === stage.key ? "drop-target" : ""}`} key={stage.key} onDragOver={e => { e.preventDefault(); setOver(stage.key); }} onDragLeave={e => { if (e.currentTarget === e.target) setOver(null); }} onDrop={() => { const opportunity = Object.values(kanbanPages).flatMap(current => current.items).find(item => item.id === dragged); if (opportunity) requestStageMove(opportunity, stage.key); setDragged(null); setOver(null); }}><div className="column-head"><div><i style={{ background: stage.color }} /><b>{stage.label}</b></div><em>{isStageFiltered ? 0 : page.total}</em></div><div className="cards" onScroll={event => { const element = event.currentTarget; if (element.scrollHeight - element.scrollTop - element.clientHeight < 160) void loadMoreKanban(stage.key); }}>{page.items.length ? page.items.map(item => <OpportunityCard key={item.id} opportunity={item} routeBase={routeBase} dragging={dragged === item.id} onDragStart={() => setDragged(item.id)} onDragEnd={() => { setDragged(null); setOver(null); }} />) : <div className="empty-column">{page.loading ? "Carregando…" : over === stage.key ? "Solte aqui" : "Sem oportunidades"}</div>}{page.loading && page.items.length > 0 && <div className="pipeline-page-loader">Carregando…</div>}</div></div>; })}</section> : <OpportunityList opportunities={listPage.items} routeBase={routeBase} hasMore={listPage.hasMore} loading={listPage.loading} onScroll={event => { const element = event.currentTarget; if (element.scrollHeight - element.scrollTop - element.clientHeight < 160) void loadMoreList(); }} />}
+  </section>{createOpen && <OpportunityFormModal funnel={funnel} close={() => setCreateOpen(false)} saved={opportunity => { setCreateOpen(false); refreshPipeline(); window.location.assign(`${routeBase}/${opportunity.id}`); }} />}{filtersOpen && <FilterDrawer filters={draftFilters} master={master} update={updateDraft} apply={applyFilters} clear={clearFilters} close={() => setFiltersOpen(false)} />}{importOpen && <OpportunityImportModal close={() => setImportOpen(false)} />}{confirmation && <ConfirmationModal request={confirmation} close={closeConfirmation} confirm={confirmAction} />}{pendingMover && <MoverTransitionModal key={`${pendingMover.opportunity.id}:${pendingMover.destination}`} transition={pendingMover} close={() => setPendingMover(null)} confirm={completeMoverTransition} />}{stageError.notification && <NotificationToast key={stageError.notification.id} variant="error" message={stageError.notification.message} onClose={stageError.close} />}{successMessage && <NotificationToast variant="success" message={successMessage} onClose={() => setSuccessMessage("")} />}</Shell>;
 }
 function makeProposals(opportunity: Opportunity): Proposal[] { const now = new Date(); const iso = (offset: number) => new Date(now.getTime() + offset * 864e5).toISOString(); return [{ id: "p2", titulo: "Proposta comercial — v2", versao: 2, valor: opportunity.value, validade: iso(15), status: "Enviada", autor: opportunity.owner.name, createdAt: iso(-3), servicos: [{ nome: "Implantação da plataforma", valor: opportunity.value * .45 }, { nome: "Treinamento e onboarding", valor: opportunity.value * .15 }, { nome: "Licença anual Enterprise", valor: opportunity.value * .4 }], formaPagamento: "3x sem juros no cartão corporativo ou boleto 30/60/90", condicoesPagamento: "Primeira parcela na assinatura do contrato.", aprovacao: { status: "Aprovada", aprovadoPor: opportunity.owner.name, aprovadoEm: iso(-2) }, dataInicioProjeto: iso(10), dataFimPrevista: iso(100), assinante: { nome: opportunity.contact.name, cargo: opportunity.contact.role, email: "contato@empresa.com" }, escopo: ["Implantação em até 60 dias", "Integração com ERP existente", "Migração de dados históricos", "Suporte dedicado 8x5"], observacoes: "Proposta preparada com base nas conversas realizadas." }, { id: "p1", titulo: "Proposta comercial — v1", versao: 1, valor: opportunity.value * .92, validade: iso(-2), status: "Rascunho", autor: opportunity.owner.name, createdAt: iso(-12), servicos: [{ nome: "Implantação inicial", valor: opportunity.value * .6 }, { nome: "Licença anual", valor: opportunity.value * .3 }], formaPagamento: "À vista com 5% de desconto ou 2x no boleto", aprovacao: { status: "Pendente" }, assinante: { nome: opportunity.contact.name, cargo: opportunity.contact.role } }]; }
 
@@ -771,15 +960,30 @@ type OpportunityContentTab = "Histórico" | "Produtos" | "Simulador" | "Contrato
 const OPPORTUNITY_CONTENT_TABS: OpportunityContentTab[] = ["Histórico", "Produtos", "Simulador", "Contrato", "Notas", "Resumo Executivo"];
 type ConfirmationRequest = { title: string; description: string; success: string; confirm: () => void; cancel?: () => void };
 
-function DetailTabs({ opportunity, tab, requestConfirmation }: { opportunity: Opportunity; tab: OpportunityContentTab; requestConfirmation: (request: ConfirmationRequest) => void }) { const { simulations, saveSimulation, saveCommercialContext, master, parameters, saveParameters, approvals, requestApproval, addApprovalComment, decideApproval, generatedProposals, saveGeneratedProposal, activeRole, setActiveRole } = useOpportunities(); const [proposals, setProposals] = useState(() => makeProposals(opportunity)); const [selected, setSelected] = useState<Proposal | null>(null); const [note, setNote] = useState(""); const [notes, setNotes] = useState([{ author: "Matheus Silva", initials: "MS", date: "26/06/2026", text: "Priorizar a dor do fechamento financeiro na próxima conversa e trazer o case da Construtora Vega." }, { author: "Ana Costa", initials: "AC", date: "20/06/2026", text: "Follow-up técnico enviado para o time de TI sobre a integração com TOTVS." }]); const [generating, setGenerating] = useState(false); const [summary, setSummary] = useState(false);
+function DetailTabs({ opportunity, tab, requestConfirmation }: { opportunity: Opportunity; tab: OpportunityContentTab; requestConfirmation: (request: ConfirmationRequest) => void }) { const { simulations, saveSimulation, saveCommercialContext, master, parameters, saveParameters, approvals, requestApproval, addApprovalComment, decideApproval, generatedProposals, saveGeneratedProposal, activeRole, setActiveRole } = useOpportunities(); const [proposals, setProposals] = useState(() => makeProposals(opportunity)); const [selected, setSelected] = useState<Proposal | null>(null); const [generating, setGenerating] = useState(false); const [summary, setSummary] = useState(false);
   const newProposal = () => { const v = Math.max(0, ...proposals.map(p => p.versao)) + 1; setProposals(items => [{ id: `new-${v}`, titulo: `Proposta comercial — v${v}`, versao: v, valor: opportunity.value, validade: new Date(Date.now() + 30 * 864e5).toISOString(), status: "Rascunho", autor: opportunity.owner.name, createdAt: new Date().toISOString(), servicos: [{ nome: "Escopo a definir", valor: opportunity.value }], formaPagamento: "A definir", aprovacao: { status: "Pendente" }, assinante: { nome: opportunity.contact.name, cargo: opportunity.contact.role } }, ...items]); };
   const generate = () => { setGenerating(true); setTimeout(() => { setGenerating(false); setSummary(true); }, 4200); };
-  const requestNote = () => { if (!note.trim()) return; requestConfirmation({ title: "Adicionar nota", description: "Deseja adicionar esta nota ao histórico da oportunidade?", success: "Nota adicionada com sucesso.", confirm: () => { setNotes(items => [{ author: opportunity.owner.name, initials: opportunity.owner.initials, date: "agora", text: note }, ...items]); setNote(""); } }); };
   const requestSummary = () => requestConfirmation({ title: "Gerar resumo executivo", description: "Deseja iniciar a geração de um novo resumo executivo?", success: "Geração do resumo iniciada.", confirm: generate });
-  return <section className="detail-main"><div className="tab-content">{tab === "Histórico" && <Timeline owner={opportunity.owner.name} />}{tab === "Produtos" && <ProductsPanel opportunity={opportunity} requestConfirmation={requestConfirmation} />}{tab === "Simulador" && <SimulatorPanel opportunity={opportunity} account={master.accounts.find(account => account.id === opportunity.accountId)} simulations={simulations[opportunity.id] ?? []} save={saveSimulation} parameters={parameters} saveParameters={saveParameters} approvals={approvals} requestApproval={requestApproval} addApprovalComment={addApprovalComment} decideApproval={decideApproval} proposals={generatedProposals} saveProposal={saveGeneratedProposal} activeRole={activeRole} setActiveRole={setActiveRole} saveCommercialContext={saveCommercialContext} />}{tab === "Contrato" && <EmptyState icon={<FileText />} title="Nenhum contrato vinculado" text="Quando esta oportunidade avançar para Contrato Assinado, os documentos aparecerão aqui." button="Vincular contrato" />}{tab === "Notas" && <div className="notes"><div className="note-composer"><textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Escreva uma nota sobre esta oportunidade..." /><button className="dark-button" onClick={requestNote}><Plus size={14} /> Adicionar nota</button></div>{notes.map(item => <article className="note" key={item.text}><span className="avatar">{item.initials}</span><div><b>{item.author}</b><small>{item.date}</small><p>{item.text}</p></div></article>)}</div>}{tab === "Resumo Executivo" && <div><div className="section-heading"><div><h2>Resumo Executivo</h2><p>Gere uma síntese executiva atualizada com base no contexto, reuniões e dados desta oportunidade.</p></div><button className="primary-button" onClick={requestSummary}><Sparkles size={15} /> Gerar Resumo Executivo</button></div>{summary ? <article className="generated-summary"><Sparkles size={19} /><div><b>Resumo Executivo</b><p>Gerado agora · por {opportunity.owner.name} · GPT-4o</p></div><ArrowUpRight size={17} /></article> : <EmptyState icon={<Sparkles />} title="Nenhum resumo gerado ainda" text="Clique em 'Gerar Resumo Executivo' para criar a primeira versão com IA." />}</div>}</div>{selected && <ProposalModal proposal={selected} close={() => setSelected(null)} />}{generating && <SummaryProgressModal />}</section>;
+  return <section className="detail-main"><div className="tab-content">{tab === "Histórico" && <Timeline opportunityId={opportunity.id} />}{tab === "Produtos" && <ProductsPanel opportunity={opportunity} requestConfirmation={requestConfirmation} />}{tab === "Simulador" && <SimulatorPanel opportunity={opportunity} account={master.accounts.find(account => account.id === opportunity.accountId)} simulations={simulations[opportunity.id] ?? []} save={saveSimulation} parameters={parameters} saveParameters={saveParameters} approvals={approvals} requestApproval={requestApproval} addApprovalComment={addApprovalComment} decideApproval={decideApproval} proposals={generatedProposals} saveProposal={saveGeneratedProposal} activeRole={activeRole} setActiveRole={setActiveRole} saveCommercialContext={saveCommercialContext} />}{tab === "Contrato" && <EmptyState icon={<FileText />} title="Nenhum contrato vinculado" text="Quando esta oportunidade avançar para Contrato Assinado, os documentos aparecerão aqui." button="Vincular contrato" />}{tab === "Notas" && <OpportunityNotes opportunityId={opportunity.id} />}{tab === "Resumo Executivo" && <div><div className="section-heading"><div><h2>Resumo Executivo</h2><p>Gere uma síntese executiva atualizada com base no contexto, reuniões e dados desta oportunidade.</p></div><button className="primary-button" onClick={requestSummary}><Sparkles size={15} /> Gerar Resumo Executivo</button></div>{summary ? <article className="generated-summary"><Sparkles size={19} /><div><b>Resumo Executivo</b><p>Gerado agora · por {opportunity.owner.name} · GPT-4o</p></div><ArrowUpRight size={17} /></article> : <EmptyState icon={<Sparkles />} title="Nenhum resumo gerado ainda" text="Clique em 'Gerar Resumo Executivo' para criar a primeira versão com IA." />}</div>}</div>{selected && <ProposalModal proposal={selected} close={() => setSelected(null)} />}{generating && <SummaryProgressModal />}</section>;
 }
 
-function Timeline({ owner }: { owner: string }) { const activities = [["05/06/2026 · 10:00", "Última reunião", "Cliente mencionou problemas no fechamento de custos e necessidade de integração com ERP (TOTVS)."], ["28/05/2026 · 14:30", "Ligação de qualificação", "Discussão inicial sobre dores no controle financeiro."], ["15/05/2026 · 09:15", "Primeiro contato", "Contato inicial realizado com interesse em conhecer a solução."]]; return <div className="timeline"><h2>Histórico de atividades</h2>{activities.map(([date, action, description]) => <article key={date}><i /><header><b>{owner}</b><time>{date}</time></header><strong>{action}</strong><p>{description}</p></article>)}</div>; }
+function readableHistoryValue(value: unknown) { if (value == null || value === "") return "—"; if (typeof value === "object") return JSON.stringify(value, null, 2); return String(value); }
+function Timeline({ opportunityId }: { opportunityId: string }) {
+  const { loadOpportunityHistory } = useOpportunities();
+  const [page, setPage] = useState<OpportunityHistoryPage>({ items: [], total: 0, hasMore: false });
+  const [loading, setLoading] = useState(true); const [error, setError] = useState("");
+  const load = async (more = false) => { setLoading(true); setError(""); try { const next = await loadOpportunityHistory(opportunityId, more ? page.nextCursor : undefined); setPage(current => more ? { ...next, items: [...current.items, ...next.items] } : next); } catch { setError("Não foi possível carregar o histórico."); } finally { setLoading(false); } };
+  useEffect(() => { void load(); }, [opportunityId]);
+  return <div className="timeline"><h2>Histórico de atividades</h2>{error && <div className="inline-data-error">{error}<button onClick={() => void load()}>Tentar novamente</button></div>}{!loading && !error && page.items.length === 0 && <EmptyState icon={<Clock3 />} title="Nenhuma atividade registrada" text="O histórico comercial começa a partir da implantação desta funcionalidade." />}{page.items.map(event => <article key={event.id}><i /><header><b>{event.authorName}</b><time>{new Date(event.occurredAt).toLocaleString("pt-BR")}</time></header><strong>{event.actionName}</strong><p>{event.description}</p>{event.changes.length > 0 && <details className="history-changes"><summary>Ver alterações ({event.changes.length})</summary><div>{event.changes.map(change => <section key={change.campo}><b>{change.rotulo}</b><span><small>Antes</small><pre>{readableHistoryValue(change.antes)}</pre></span><span><small>Depois</small><pre>{readableHistoryValue(change.depois)}</pre></span></section>)}</div></details>}</article>)}{loading && <p className="timeline-loading">Carregando…</p>}{page.hasMore && !loading && <button className="secondary-button timeline-more" onClick={() => void load(true)}>Carregar mais</button>}</div>;
+}
+
+function OpportunityNotes({ opportunityId }: { opportunityId: string }) {
+  const { loadOpportunityNotes, addOpportunityNote } = useOpportunities(); const [notes, setNotes] = useState<OpportunityNote[]>([]); const [note, setNote] = useState(""); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
+  const refresh = async () => { setLoading(true); setError(""); try { setNotes(await loadOpportunityNotes(opportunityId)); } catch { setError("Não foi possível carregar as notas."); } finally { setLoading(false); } };
+  useEffect(() => { void refresh(); }, [opportunityId]);
+  const add = async () => { if (!note.trim() || saving) return; setSaving(true); setError(""); try { const created = await addOpportunityNote(opportunityId, note.trim()); setNotes(current => [created, ...current]); setNote(""); } catch { setError("Não foi possível adicionar a nota."); } finally { setSaving(false); } };
+  return <div className="notes"><div className="note-composer"><textarea value={note} maxLength={5000} onChange={event => setNote(event.target.value)} placeholder="Escreva uma nota sobre esta oportunidade..." /><button className="dark-button" disabled={!note.trim() || saving} onClick={() => void add()}><Plus size={14} /> {saving ? "Salvando…" : "Adicionar nota"}</button></div>{error && <div className="inline-data-error">{error}<button onClick={() => void refresh()}>Tentar novamente</button></div>}{loading && <p>Carregando notas…</p>}{!loading && notes.length === 0 && <EmptyState icon={<FileText />} title="Nenhuma nota adicionada" text="Use o campo acima para registrar a primeira nota desta oportunidade." />}{notes.map(item => <article className="note" key={item.id}><span className="avatar">{item.authorName.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span><div><b>{item.authorName}</b><small>{new Date(item.createdAt).toLocaleString("pt-BR")}</small><p>{item.content}</p></div></article>)}</div>;
+}
 function EmptyState({ icon, title, text, button }: { icon: React.ReactNode; title: string; text: string; button?: string }) { return <div className="empty-state"><div className="icon-tile">{icon}</div><b>{title}</b><p>{text}</p>{button && <button className="secondary-button"><Plus size={14} /> {button}</button>}</div>; }
 function SummaryProgressModal() { const [step, setStep] = useState(0); const labels = ["Buscando dados no CRM", "Analisando reuniões anteriores", "Encontrando stakeholders", "Analisando empresa", "Construindo contexto", "Preparando resumo executivo"]; useEffect(() => { const id = setInterval(() => setStep(s => Math.min(s + 1, 5)), 700); return () => clearInterval(id); }, []); return <div className="modal-backdrop"><section className="progress-modal"><Sparkles /><h2>Resumo em andamento</h2><p>Estamos consolidando o contexto da oportunidade.</p>{labels.map((label, index) => <div className={index <= step ? "done" : ""} key={label}>{index < step ? <Check size={14} /> : <i />}{label}</div>)}</section></div>; }
 
@@ -787,19 +991,29 @@ function ConfirmationModal({ request, close, confirm }: { request: ConfirmationR
 function NotificationToast({ variant, message, onClose }: { variant: "success" | "error"; message: string; onClose: () => void }) { return <div className={`notification-toast ${variant}`} role={variant === "error" ? "alert" : "status"} aria-live={variant === "error" ? "assertive" : "polite"} aria-atomic="true">{variant === "error" ? <CircleAlert size={18} /> : <CheckCircle2 size={17} />}<span>{message}</span>{variant === "error" && <button onClick={onClose} aria-label="Fechar notificação"><X size={15} /></button>}</div>; }
 
 export function OpportunityDetail({ id, routeBase = "/oportunidades", pageTitle = "Oportunidades" }: { id: string; routeBase?: string; pageTitle?: string }) {
-  const { opportunities, move, simulations, createBaseCopy } = useOpportunities();
+  const { opportunities, loadOpportunity, move, simulations, createBaseCopy } = useOpportunities();
   const router = useRouter();
   const isProspecting = routeBase === "/prospeccao-leads";
   const expectedFunnel: OpportunityFunnel = isProspecting ? "prospeccao" : "base";
   const opportunity = opportunities.find(item => item.id === id && item.funnel === expectedFunnel);
+  const [detailLoading, setDetailLoading] = useState(!opportunity);
   const [contextView, setContextView] = useState<"data" | "mover">("data");
   const [contentTab, setContentTab] = useState<OpportunityContentTab>("Histórico");
   const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const [pendingMover, setPendingMover] = useState<PendingMoverTransition | null>(null);
   const [successMessage, setSuccessMessage] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
   const stageError = useStageErrorNotification();
 
-  if (!opportunity) return <Shell><div className="not-found">Oportunidade não encontrada.</div></Shell>;
+  useEffect(() => {
+    if (opportunity) { setDetailLoading(false); return; }
+    let active = true;
+    setDetailLoading(true);
+    void loadOpportunity(id).catch(() => null).finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [id, opportunity, loadOpportunity]);
+
+  if (!opportunity) return <Shell><div className="not-found">{detailLoading ? "Carregando oportunidade…" : "Oportunidade não encontrada."}</div></Shell>;
 
   const currentIndex = stages.findIndex(s => s.key === opportunity.stage);
   const temperature = opportunity.probability >= 75 ? "Quente" : opportunity.probability >= 45 ? "Morno" : "Frio";
@@ -829,7 +1043,7 @@ export function OpportunityDetail({ id, routeBase = "/oportunidades", pageTitle 
     <header className="detail-header">
       <div className="opportunity-title-row">
         <div><h1>{opportunity.description}</h1><p>Criado em: {formatDate(opportunity.createdAt)}</p></div>
-        {isProspecting && <div className="detail-actions"><button className="detail-action detail-base-transform" onClick={requestBaseTransformation}><Copy size={14} /> Transformar em &apos;Oportunidade BASE&apos;</button></div>}
+        <div className="detail-actions"><button className="detail-action" onClick={() => setEditOpen(true)}><Pencil size={14} /> Editar oportunidade</button>{isProspecting && <button className="detail-action detail-base-transform" onClick={requestBaseTransformation}><Copy size={14} /> Transformar em &apos;Oportunidade BASE&apos;</button>}</div>
       </div>
       <dl className="metadata">
         <div><dt>Responsável</dt><dd className="metadata-person"><i>{opportunity.owner.initials}</i><span>{opportunity.owner.name}</span></dd></div>
@@ -847,7 +1061,7 @@ export function OpportunityDetail({ id, routeBase = "/oportunidades", pageTitle 
       </div>
       <section className="workspace"><ContextAccordion opportunity={opportunity} view={contextView} requestConfirmation={requestConfirmation} /><DetailTabs opportunity={opportunity} tab={contentTab} requestConfirmation={requestConfirmation} /></section>
     </section>
-    {confirmation && <ConfirmationModal request={confirmation} close={closeConfirmation} confirm={confirmAction} />}{pendingMover && <MoverTransitionModal key={`${pendingMover.opportunity.id}:${pendingMover.destination}`} transition={pendingMover} close={() => setPendingMover(null)} confirm={completeMoverTransition} />}{stageError.notification && <NotificationToast key={stageError.notification.id} variant="error" message={stageError.notification.message} onClose={stageError.close} />}{successMessage && <NotificationToast variant="success" message={successMessage} onClose={() => setSuccessMessage("")} />}
+    {editOpen && <OpportunityFormModal funnel={opportunity.funnel} opportunity={opportunity} close={() => setEditOpen(false)} saved={() => { setEditOpen(false); setSuccessMessage("Oportunidade atualizada com sucesso."); }} />}{confirmation && <ConfirmationModal request={confirmation} close={closeConfirmation} confirm={confirmAction} />}{pendingMover && <MoverTransitionModal key={`${pendingMover.opportunity.id}:${pendingMover.destination}`} transition={pendingMover} close={() => setPendingMover(null)} confirm={completeMoverTransition} />}{stageError.notification && <NotificationToast key={stageError.notification.id} variant="error" message={stageError.notification.message} onClose={stageError.close} />}{successMessage && <NotificationToast variant="success" message={successMessage} onClose={() => setSuccessMessage("")} />}
   </section></Shell>;
 }
 

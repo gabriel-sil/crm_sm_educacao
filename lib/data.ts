@@ -48,24 +48,28 @@ export type Account = {
   addressId?: string; state: string; city: string; zipCode: string; street: string; streetNumber: string;
   neighborhood: string; enrollmentYear: number;
   totalStudents: number; earlyChildhoodStudents: number; elementaryOneStudents: number;
-  elementaryTwoStudents: number; highSchoolStudents: number; classification: "Premium" | "Intermediário" | "Popular";
+  elementaryTwoStudents: number; highSchoolStudents: number; classification: "Premium" | "Intermediário" | "Popular" | "Não informado";
   studentRange: string; commercialScore: number; totalScore: number; salesTerritory: string; commercialVertical: string;
   consultant: { name: string; initials: string }; manager: string; potential: string;
-  province?: string; confession?: "Católica" | "Laica"; isNetwork?: "Sim" | "Não"; nec: "Sim" | "Não"; matrix?: "A" | "B" | "C" | "D" | "E";
+  province?: string; confession?: "Católica" | "Laica"; isNetwork?: "Sim" | "Não"; nec: "Sim" | "Não" | "Não informado"; matrix?: "A" | "B" | "C" | "D" | "E";
   smAdoption?: string[]; smShare?: number; adoptions2026?: string;
-  strategy?: "Antecipar Renovar" | "Conquistar" | "Expandir e Fidelizar" | "Renovar de Imediato"; mappedOpportunity?: "Sim" | "Não";
+  strategy?: SchoolStrategy; mappedOpportunity?: "Sim" | "Não";
   ftdOpening?: "Sim" | "Não";
   aiActionPlan?: string; healthScore?: number; relationshipTemperature?: "Bloqueador" | "Frio - Transacional" | "Morno - Parceiro" | "Não mapeado" | "Quente - Embaixador";
   riskSignal?: "Nenhum — escola estável" | "Concorrente em conversa avançada" | "Troca recente de direção ou grupo controlador" | "Restrição financeira da escola" | "Mudança de coordenação pedagógica" | "Reclamação ativa de material ou atendimento" | "Queda de alunos no último ano";
   growthPotential?: "Nenhum identificado" | "Baixo — fricção alta" | "Médio — âncora claro" | "Alto — multiproduto evidente"; isKeyAccount?: "Sim" | "Não";
   portfolioType?: "Prospecção" | "Base"; currentNetRevenue?: number; smDirectActivation?: number; ecosExperience?: "Sim" | "Não"; bettStand?: "Sim" | "Não"; bettSponsored?: "Sim" | "Não";
   pendingValidation?: boolean;
+  hasEnrollmentData?: boolean;
   /** Indicador técnico para registros removidos logicamente do cadastro operacional. */
   archivedAt?: string | null;
   /** Resumos retornados pelo cadastro mestre; não dependem da carteira do usuário. */
   opportunityCount?: number;
   pipelineValue?: number;
 };
+
+export const SCHOOL_STRATEGIES = ["Conquistar", "Expandir e Fidelizar", "Antecipar Renovação", "Renovar de Imediato"] as const;
+export type SchoolStrategy = typeof SCHOOL_STRATEGIES[number];
 
 export type AccountStatus = "Cliente Ativo" | "Cliente Inativo" | "Incluído" | "Aguardando Exclusão" | "Aguardando Inativação";
 
@@ -232,7 +236,6 @@ export const seedTerritories: Territory[] = [
 export const seedAccessRoles: AccessRole[] = [
   { code: "consultant", name: "Consultor", rank: 10 },
   { code: "regional_manager", name: "Gerente Regional", rank: 20 },
-  { code: "national_manager", name: "Gerente Nacional", rank: 30 },
   { code: "director", name: "Diretoria", rank: 40 },
   { code: "admin", name: "Administrador", rank: 50 },
 ];
@@ -240,7 +243,7 @@ export const seedAccessRoles: AccessRole[] = [
 export const seedUserProfiles: UserProfileSummary[] = [
   { id: "profile-ms", name: "Matheus Silva", email: "matheus.silva@crm.edu.br", phone: "(11) 99999-1001", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "consultant", accessRoleName: "Consultor", employeeCode: "CON-MS", jobTitle: "Consultor Comercial", managerId: "profile-ac", managerName: "Ana Costa", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-csp1", territoryCode: "CSP1", territoryName: "São Paulo Centro", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-ms" },
   { id: "profile-ac", name: "Ana Costa", email: "ana.costa@crm.edu.br", phone: "(11) 99999-1002", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "regional_manager", accessRoleName: "Gerente Regional", employeeCode: "CON-AC", jobTitle: "Gerente Regional", managerId: "profile-rl", managerName: "Rafael Lima", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-csp2", territoryCode: "CSP2", territoryName: "São Paulo Interior", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-ac" },
-  { id: "profile-rl", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "national_manager", accessRoleName: "Gerente Nacional", employeeCode: "CON-RL", jobTitle: "Gerente Nacional", managerId: "profile-jm", managerName: "Júlia Mendes", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-cmg1", territoryCode: "CMG1", territoryName: "Minas Gerais", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-rl" },
+  { id: "profile-rl", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "director", accessRoleName: "Diretoria", employeeCode: "CON-RL", jobTitle: "Diretoria Comercial", managerId: "profile-jm", managerName: "Júlia Mendes", directorId: "profile-jm", directorName: "Júlia Mendes", territoryId: "ter-cmg1", territoryCode: "CMG1", territoryName: "Minas Gerais", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-rl" },
   { id: "profile-jm", name: "Júlia Mendes", email: "julia.mendes@crm.edu.br", phone: "(21) 99999-1004", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "director", accessRoleName: "Diretoria", employeeCode: "CON-JM", jobTitle: "Diretora Comercial", managerId: "", managerName: "", directorId: "", directorName: "", territoryId: "ter-crj1", territoryCode: "CRJ1", territoryName: "Rio de Janeiro", regional: "Sudeste", vertical: "Contrato", legacyConsultantId: "con-jm" },
   { id: "profile-admin", name: "Administrador CRM", email: "admin@crm.edu.br", phone: "", active: true, status: "Ativo", avatarUrl: "", accessRoleCode: "admin", accessRoleName: "Administrador", employeeCode: "", jobTitle: "", managerId: "", managerName: "", directorId: "", directorName: "", territoryId: "", territoryCode: "", territoryName: "", regional: "", vertical: "" },
 ];
@@ -248,7 +251,7 @@ export const seedUserProfiles: UserProfileSummary[] = [
 export const seedConsultants: Consultant[] = [
   { id: "con-ms", profileId: "profile-ms", legacyConsultantId: "con-ms", employeeCode: "CON-MS", accessRoleCode: "consultant", name: "Matheus Silva", email: "matheus.silva@crm.edu.br", phone: "(11) 99999-1001", role: "Consultor Comercial", managerId: "profile-ac", manager: "Ana Costa", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-csp1", vertical: "Educação Básica", status: "Ativo" },
   { id: "con-ac", profileId: "profile-ac", legacyConsultantId: "con-ac", employeeCode: "CON-AC", accessRoleCode: "regional_manager", name: "Ana Costa", email: "ana.costa@crm.edu.br", phone: "(11) 99999-1002", role: "Gerente Regional", managerId: "profile-rl", manager: "Rafael Lima", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-csp2", vertical: "Educação Básica", status: "Ativo" },
-  { id: "con-rl", profileId: "profile-rl", legacyConsultantId: "con-rl", employeeCode: "CON-RL", accessRoleCode: "national_manager", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", role: "Gerente Nacional", managerId: "profile-jm", manager: "Júlia Mendes", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-cmg1", vertical: "Educação Básica", status: "Ativo" },
+  { id: "con-rl", profileId: "profile-rl", legacyConsultantId: "con-rl", employeeCode: "CON-RL", accessRoleCode: "director", name: "Rafael Lima", email: "rafael.lima@crm.edu.br", phone: "(31) 99999-1003", role: "Diretoria Comercial", managerId: "profile-jm", manager: "Júlia Mendes", directorId: "profile-jm", director: "Júlia Mendes", regional: "Sudeste", territoryId: "ter-cmg1", vertical: "Educação Básica", status: "Ativo" },
   { id: "con-jm", profileId: "profile-jm", legacyConsultantId: "con-jm", employeeCode: "CON-JM", accessRoleCode: "director", name: "Júlia Mendes", email: "julia.mendes@crm.edu.br", phone: "(21) 99999-1004", role: "Diretora Comercial", managerId: "", manager: "", directorId: "", director: "", regional: "Sudeste", territoryId: "ter-crj1", vertical: "Educação Básica", status: "Ativo" },
 ];
 

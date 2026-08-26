@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(15);
 
 select has_function('public', 'listar_usuarios_gestao', 'API de listagem de usuários existe');
 select has_function('public', 'salvar_perfil_usuario_gestao_interno', 'API interna de perfil existe');
@@ -54,6 +54,11 @@ select lives_ok(
     '10000000-0000-4000-8000-000000000001'
   ) from public.perfis_usuarios where id = '10000000-0000-4000-8000-000000000002'$$,
   'função interna salva perfil fora da carteira do executor'
+);
+select is(
+  (select diretor_id from public.perfis_usuarios where id = '10000000-0000-4000-8000-000000000002'),
+  '10000000-0000-4000-8000-000000000004'::uuid,
+  'função interna mantém o diretor informado sem ambiguidade'
 );
 
 set local role postgres;

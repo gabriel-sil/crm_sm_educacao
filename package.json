@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --experimental-strip-types --test --test-isolation=none tests/simulator.test.ts tests/prospecting-stage-rules.test.ts tests/opportunity-base.test.ts tests/repository-error.test.ts tests/school-contact.test.ts tests/school-registration.test.ts tests/school-import.test.ts tests/master-school-record.test.ts tests/territory.test.ts tests/network.test.ts tests/user-management.test.ts",
+    "test": "node --experimental-strip-types --test --test-isolation=none tests/simulator.test.ts tests/prospecting-stage-rules.test.ts tests/opportunity-base.test.ts tests/opportunity-import.test.ts tests/pipeline-pagination.test.ts tests/repository-error.test.ts tests/school-contact.test.ts tests/school-registration.test.ts tests/school-import.test.ts tests/network-import.test.ts tests/school-table.test.ts tests/network-table.test.ts tests/master-school-record.test.ts tests/territory.test.ts tests/network.test.ts tests/user-management.test.ts",
     "test:e2e": "playwright test",
     "test:all": "pnpm test && pnpm test:e2e",
     "typecheck": "tsc --noEmit --incremental false",
@@ -32,7 +32,8 @@
     "lucide-react": "0.468.0",
     "next": "15.5.23",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

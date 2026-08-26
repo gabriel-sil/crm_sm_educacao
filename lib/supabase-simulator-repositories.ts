@@ -10,7 +10,7 @@ import { getSupabaseBrowserClient } from "./supabase-client";
 const roleLabels: Record<string, SimulationRole> = {
   consultant: "Consultor",
   regional_manager: "Gerente Regional",
-  national_manager: "Gerente Nacional",
+  national_manager: "Diretoria",
   director: "Diretoria",
   admin: "Administrador",
 };
